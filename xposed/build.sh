@@ -12,6 +12,7 @@
 #                  first build. Keep using the same key, or updates won't install over the old APK.
 #   BATTERY_FONT   font file for the number inside the battery (default: ../fonts/battery.otf or
 #                  .ttf if present, else the phone's sans-serif-condensed bold is used)
+#   NO_FONT=1      bundle no font even if one is present (use this for public release builds)
 #   SIGNAL_DP WIFI_DP BATTERY_W BATTERY_H   icon sizes in dp (keep render.py / render_wifi.py
 #                  --icon in sync with SIGNAL_DP / WIFI_DP)
 set -e
@@ -55,7 +56,9 @@ fi
 [ -f "$KEYSTORE" ] || die "KEYSTORE not found: $KEYSTORE"
 
 # --- battery font (optional) ---
-if [ -z "$BATTERY_FONT" ]; then
+if [ "$NO_FONT" = 1 ]; then
+  BATTERY_FONT=
+elif [ -z "$BATTERY_FONT" ]; then
   for f in ../fonts/battery.otf ../fonts/battery.ttf; do [ -f "$f" ] && BATTERY_FONT=$f && break; done
 fi
 

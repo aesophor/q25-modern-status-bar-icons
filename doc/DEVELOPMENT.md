@@ -45,6 +45,18 @@ Keep using the same signing key. Android won't install an update signed with a d
 
 No font is included. By default, the battery number uses the phone's `sans-serif-condensed` bold. For the iOS look, supply a condensed bold font you have the rights to use: set `BATTERY_FONT`, or put it at `fonts/battery.otf` or `fonts/battery.ttf`. The build bundles it into the APK.
 
+### Release build vs. Apple font build
+
+```sh
+# Release (for sharing): no font bundled, the battery uses the phone's condensed bold
+NO_FONT=1 ./xposed/build.sh
+
+# Personal (iOS look): bundles Apple's SF UI Text Condensed Bold. Never share this APK.
+BATTERY_FONT="$PWD/fonts/SFUITextCondensed-Bold.otf" ./xposed/build.sh
+```
+
+Apple's license doesn't allow redistributing SF fonts, so only publish APKs built with `NO_FONT=1`. Iconify ships the font in its APK: extract it from `assets/Fonts/SFUITextCondensed-Bold.otf`.
+
 ## Install a development build
 
 ```sh
