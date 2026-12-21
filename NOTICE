@@ -1,0 +1,15 @@
+q25-modern-status-bar-icons
+Copyright (C) 2026 the q25-modern-status-bar-icons contributors
+Licensed under the GNU General Public License v3.0 (see LICENSE).
+
+Third-party code
+- xposed/src/com/q25/signalbars/IOS16Battery.java and parts of Battery.java are ported from
+  Iconify (https://github.com/Mahmud0808/Iconify), version 7.3.0: LandscapeBatteryiOS16.kt,
+  battery_configs.xml (path data) and BatteryStyleManager.kt. Iconify is licensed GPL-3.0.
+- xposed/stubs/ are minimal compile-time stubs of the Xposed API (de.robv.android.xposed);
+  the real classes are provided at runtime by the Xposed framework (LSPosed, Vector, ...).
+
+Fonts
+- No fonts are included. render_4g.py renders the "4G" label with the phone's own Roboto
+  (pull it into fonts/, see README). The battery number uses the phone's condensed bold font
+  unless you supply your own font file at build time (BATTERY_FONT).

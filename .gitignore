@@ -1,0 +1,14 @@
+# Build output
+xposed/build/
+# Generated signing key (keep a backup: updates must be signed with the same key)
+xposed/debug.keystore
+*.keystore
+*.jks
+*.idsig
+# Personal build settings
+local.env
+# Fonts are not redistributable here: bring your own (see README)
+fonts/*.ttf
+fonts/*.otf
+# macOS
+.DS_Store
