@@ -1,54 +1,37 @@
 # Q25 Modern Status Bar Icons
 
-Android 17-style status bar icons for the **Zinwa Q25**: an Xposed module, with no flashing and no system files changed.
+An Android 17-style status bar for the **Zinwa Q25**. It's an Xposed module: no flashing, no system files changed.
 
-![status bar](doc/statusbar-icons.png)
+![Before and after](doc/comparison.png)
 
-*Top: on mobile data. Bottom: on Wi-Fi.*
+*Left: stock. Right: with this module.*
 
-## What you get
-
-- **Arrangement:** like Android 17: signal bars, 4G, Wi-Fi, battery.
-- **Signal:** Android 17-style bars with round ends.
-- **Wi-Fi:** a bold dot and two arcs in the same style.
-- **3G / 4G / 5G:** one clean label, the same height as the clock, in the font of the battery number. Hidden while Wi-Fi is connected; shown again if the Wi-Fi has no internet. No more corner "4G" or data arrows.
-- **Battery:** a pill with the level inside. Green with a bolt while charging, yellow in battery saver, red when low.
-- **VPN, mute, vibrate:** a solid key, a crossed-out bell, and a solid phone with a line on each side.
-- **VoLTE:** the badge is gone.
-
-## What you need
-
-- A Zinwa Q25 on Android 14.
-- Root with **KernelSU-Next** (or Magisk), plus **ReZygisk** and **Vector** (or LSPosed):
-
-  ![KernelSU-Next modules](doc/kernelsu-next-modules.png)
+- **Clean order:** signal, 3G/4G/5G, Wi-Fi, battery. The network label hides while Wi-Fi is working.
+- **New icons:** signal, Wi-Fi, battery, VPN, mute and vibrate.
+- **Battery:** the level is inside. Green while charging, yellow in battery saver, red when low.
+- **Less clutter:** no VoLTE badge, no data arrows.
 
 ## Install
 
-1. Download `q25-modern-status-bar-icons.apk` from Releases, and install it.
-2. Open **Vector**, go to **Modules**, and turn on **Q25 Modern Status Bar Icons**. Make sure **System UI** is ticked in its scope.
+You need a Q25 on Android 14, rooted with **KernelSU-Next** (or Magisk), plus **ReZygisk** and **Vector** (or LSPosed).
+
+1. Install the APK from [Releases](https://github.com/aesophor/q25-modern-status-bar-icons/releases).
+2. In **Vector → Modules**, turn on **Q25 Modern Status Bar Icons**, with **System UI** ticked.
 3. Reboot.
 
-When it works, Vector lists the module under **Running**:
+| Root modules | Vector |
+|---|---|
+| ![KernelSU-Next modules](doc/kernelsu-next-modules.png) | ![Vector modules](doc/vector-modules.png) |
 
-![Vector modules](doc/vector-modules.png)
+To uninstall, remove the app and reboot.
 
-> **Using Iconify?** Set its battery style to **Default** (or uninstall Iconify). Otherwise both apps try to draw the battery.
+## Problems?
 
-## Uninstall
+- **Nothing changed:** check that System UI is ticked, then reboot.
+- **Battery looks wrong:** if you use Iconify, set its battery style to **Default**.
+- **One icon looks stock:** open an issue with the output of `adb logcat -d | grep Q25SignalBars`.
+- **Other phones:** other MediaTek phones on Android 14 may partly work. What the module can't find stays stock.
 
-Turn the module off in Vector and reboot, or uninstall the app. Nothing else is left behind.
+## More
 
-## Troubleshooting
-
-- **Nothing changed:** check that System UI is in the module's scope, then reboot.
-- **One icon looks stock:** your SystemUI version may differ. Run `adb logcat | grep Q25SignalBars` and open an issue with the output.
-- **Other phones:** it may partly work on other MediaTek Android 14 phones. Anything the module can't find stays stock, so your phone keeps working.
-
-## Building from source
-
-See [doc/DEVELOPMENT.md](doc/DEVELOPMENT.md).
-
-## License
-
-GPL-3.0. The battery code is based on [Iconify](https://github.com/Mahmud0808/Iconify). The battery number uses digits from [Google Sans Flex](https://github.com/googlefonts/googlesans-flex) (SIL Open Font License 1.1). See [NOTICE](NOTICE).
+[Build and customize](doc/DEVELOPMENT.md) · GPL-3.0 · Battery code based on [Iconify](https://github.com/Mahmud0808/Iconify), battery digits and network labels in [Google Sans Flex](https://github.com/googlefonts/googlesans-flex) ([NOTICE](NOTICE))
