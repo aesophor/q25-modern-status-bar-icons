@@ -7,10 +7,10 @@ How to build the module, change the icons, and how it works inside SystemUI.
 | Path | What |
 |---|---|
 | `xposed/` | The module: `src/` (Java), `stubs/` (Xposed API stubs for compiling), `build.sh`, manifest |
-| `bars/`, `wifi/`, `net_4g.png`, `empty.png` | Icon PNGs, bundled into the APK at build time |
-| `render.py`, `render_wifi.py`, `render_4g.py` | Scripts that render those PNGs |
+| `bars/`, `wifi/`, `status/`, `labels/`, `empty.png` | Icon PNGs, bundled into the APK at build time |
+| `render.py`, `render_wifi.py`, `render_labels.py`, `render_status.py` | Scripts that render those PNGs |
 | `install.sh` | Builds, installs over adb, restarts SystemUI |
-| `fonts/` | Your own fonts (not committed): battery font, and Roboto for the "4G" label |
+| `fonts/` | Your own fonts (not committed): battery font, and Google Sans Flex for rendering the network labels |
 | `legacy-overlays/` | Older root-only approach with runtime resource overlays (icons only) |
 | `doc/` | Screenshots and this file |
 
@@ -43,19 +43,19 @@ Keep using the same signing key. Android won't install an update signed with a d
 
 ### Battery font
 
-No font is included. By default, the battery number uses the phone's `sans-serif-condensed` bold. For the iOS look, supply a condensed bold font you have the rights to use: set `BATTERY_FONT`, or put it at `fonts/battery.otf` or `fonts/battery.ttf`. The build bundles it into the APK.
+No font is included. By default, the battery number uses the phone's `sans-serif-condensed` bold. For another look, supply a font you have the rights to use: set `BATTERY_FONT`, or put it at `fonts/battery.otf` or `fonts/battery.ttf`. The build bundles it into the APK.
 
-### Release build vs. Apple font build
+### Release build vs. personal build
 
 ```sh
 # Release (for sharing): no font bundled, the battery uses the phone's condensed bold
 NO_FONT=1 ./xposed/build.sh
 
-# Personal (iOS look): bundles Apple's SF UI Text Condensed Bold. Never share this APK.
-BATTERY_FONT="$PWD/fonts/SFUITextCondensed-Bold.otf" ./xposed/build.sh
+# Android 17 look: bundles Google Sans Flex (rounded digits)
+BATTERY_FONT="$PWD/fonts/GoogleSansFlex-digits.ttf" ./xposed/build.sh
 ```
 
-Apple's license doesn't allow redistributing SF fonts, so only publish APKs built with `NO_FONT=1`. Iconify ships the font in its APK: extract it from `assets/Fonts/SFUITextCondensed-Bold.otf`.
+Google Sans Flex is under the SIL Open Font License: get it from [google/fonts](https://github.com/google/fonts/tree/main/ofl/googlesansflex). The digits file is that font cut down with fonttools to `0`-`9` at `wght=600 ROND=100 opsz=18 slnt=0 wdth=100`. If you share an APK that contains it, include its license text; with `NO_FONT=1` there is nothing to include.
 
 ## Install a development build
 
@@ -79,19 +79,21 @@ The icons are PNGs rendered by the Python scripts at exact on-screen pixel size,
 
 | What | Command | Notes |
 |---|---|---|
-| Signal bars | `python3 render.py bars --icon 21` | Also `--left`, `--right`, `--height`, `--gap`, `--radius` (dp) |
-| Wi-Fi | `python3 render_wifi.py wifi --icon 17 --gap 1.4` | Also `--height`, `--span`, `--stroke` |
-| "4G" label | `python3 render_4g.py net_4g.png --cap-px 14` | Needs the phone's font: `adb pull /system/fonts/Roboto-Regular.ttf fonts/` |
+| Signal bars | `python3 render.py bars --icon 21` | Also `--right`, `--bar`, `--gap`, `--height` (screen px), `--first`, `--dim` |
+| Wi-Fi | `python3 render_wifi.py wifi --icon 21` | Also `--height`, `--right` (screen px), `--dim` |
+| VPN, mute, vibrate | `python3 render_status.py status` | Also `--scale`, `--height` (PNG height, px) |
+| Network labels (3G, 4G, 5G, ...) | `python3 render_labels.py labels` | Also `--cap-px`, `--weight`, `--right`. Needs the full Google Sans Flex font as `fonts/GoogleSansFlex.ttf` |
 | Screen density | `--density 208` on `render.py` and `render_wifi.py` | Your screen's dpi: `adb shell wm density` |
 
-Then rebuild. If you changed `--icon`, pass the same size to the build: `SIGNAL_DP=21 WIFI_DP=17 ./xposed/build.sh`. The battery size is `BATTERY_W` × `BATTERY_H` (default 30 × 25 dp).
+Then rebuild. If you changed `--icon`, pass the same size to the build: `SIGNAL_DP=21 WIFI_DP=21 ./xposed/build.sh`. The battery size is `BATTERY_W` × `BATTERY_H` (default 31 × 25 dp; the width is for the charging state, without the bolt it is narrower).
 
 ## How it works
 
 - **Icons:** hooks `ResourcesImpl.loadDrawable`. When SystemUI loads a known icon by name (e.g. `ic_signal_cellular_3_4_bar`, `ic_wifi_signal_2`), the module returns the PNG bundled in the APK, or an empty drawable for hidden icons. Other apps' resources are never touched.
-- **Sizes:** sets `SignalDrawable.mIntrinsicSize` after its constructor, and the size of the Wi-Fi `ImageView` in `StatusBarWifiView`.
-- **"4G" label:** after each `StatusBarMobileView` update, hides the corner type icon and the activity arrows. If MTK isn't showing its own label left of the bars, the module shows the matching one there.
-- **Battery:** puts its own drawable (`IOS16Battery`) into each `BatteryMeterView`, updates it from `BatteryControllerImpl`, follows the status bar's light/dark colors, and turns the separate percentage off.
+- **Sizes:** sets `SignalDrawable.mIntrinsicSize` after its constructor, the size of the Wi-Fi `ImageView` in `StatusBarWifiView`, and keeps `StatusBarIconView.mIconScale` at 1 for the VPN, mute and vibrate icons.
+- **"4G" label:** after each `StatusBarMobileView` update, hides the corner type icon and the activity arrows. If MTK isn't showing its own label, the module shows the matching one there. The label is moved to the right of the bars when the view is inflated.
+- **Arrangement:** moves the `wifi` slot after `mobile` in `StatusBarIconList`'s constructor. `StatusBarSignalPolicy.updateWifiIconWithState` tells the module when Wi-Fi is connected; "4G" is hidden then, unless the Wi-Fi has no internet.
+- **Battery:** puts its own drawable (`PillBattery`) into each `BatteryMeterView`, updates it from `BatteryControllerImpl`, follows the status bar's light/dark colors, and turns the separate percentage off.
 
 Every hook catches its own errors. If a system update renames something, that part stays stock and a line is logged.
 

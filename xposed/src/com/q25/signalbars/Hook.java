@@ -21,18 +21,22 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
  * Q25 custom status bar, all in one Xposed module (scope: System UI). Replaces the earlier
  * fabricated overlays + KernelSU boot script.
  *
- * 1. Icons (Res): BB10-style signal bars, modern Wi-Fi fans, clock-sized "4G" label; hides the
+ * 1. Icons (Res): Android 17 style signal bars and Wi-Fi, clock-sized "4G" label; hides the
  *    VoLTE badge, data arrows and corner "4G". Done in ResourcesImpl.loadDrawable.
  * 2. Sizes: signal icon (SignalDrawable.mIntrinsicSize, set after its constructor) and the Wi-Fi icon
  *    view (StatusBarWifiView.mWifiIcon, sized by a layout dimen, so its LayoutParams are set).
  * 3. MTK StatusBarMobileView shows "4G" in one of two views depending on state (e.g. VPN on/off):
- *      mNetworkType: MTK view LEFT of the signal icon, set via setNetworkIcon(id)
+ *      mNetworkType: MTK view, stock position LEFT of the signal icon (see 4), set via setNetworkIcon(id)
  *      mMobileType:  AOSP view drawn INSIDE the signal icon's top-left corner, from state.typeId
  *    After each method touching them: hide mMobileType and mInoutContainer; if MTK isn't showing
  *    a label in mNetworkType but the state has a data type, show it there (typeId is a corner
  *    drawable stat_sys_data_fully_connected_<x>, mapped to MTK's left one, ic_<x>_mobiledata).
  *    Ownership of mNetworkType is by drawable identity: ours only while it still shows the exact
- *    Drawable we set, so a label MTK puts there is never hidden.
+ *    Drawable we set, so a label MTK puts there is only hidden by rule 4.
+ * 4. Android 17 arrangement: bars, "4G", Wi-Fi, battery. mNetworkType is moved right of the bars
+ *    when the view is inflated, and the "wifi" slot is moved after "mobile" in StatusBarIconList.
+ *    While Wi-Fi is connected with internet, "4G" is hidden (Wi-Fi without internet keeps it: data
+ *    still goes over mobile). Wi-Fi state comes from StatusBarSignalPolicy.
  *
  * All SystemUI view/resource calls here run on its main thread; caches need no locking.
  * Every hook body is wrapped so nothing is ever thrown into SystemUI.
@@ -44,6 +48,14 @@ public class Hook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
     /** View tag keys (must look like app resource ids: top byte >= 2). */
     private static final int OURS_DRAWABLE = 0x7e51_9a01;
     private static final int OURS_RES = 0x7e51_9a02;
+    private static final int HIDDEN_BY_WIFI = 0x7e51_9a04;
+    /** Space between the bars and "4G", on top of the 2 px already there. */
+    private static final float LABEL_GAP_DP = 1.5f;
+
+    /** Every live StatusBarMobileView (status bar, lock screen, shade), to refresh when Wi-Fi changes. */
+    private static final Set<View> MOBILE_VIEWS = java.util.Collections.synchronizedSet(
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()));
+    private static volatile boolean wifiHasInternet;
 
     // Concurrent: hooks can run on background threads (async inflation, Internet dialog).
     private static final Map<String, Object> FIELDS = new java.util.concurrent.ConcurrentHashMap<>();
@@ -148,7 +160,25 @@ public class Hook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
             count(counts, "wifi.applyWifiState", XposedBridge.hookAllMethods(wifi, "applyWifiState", sizeWifi));
         }
 
-        // 4. iOS 16 battery (ported from Iconify)
+        // 2c. VPN, mute and vibrate icons: StatusBarIconView makes a resized copy of the drawable and
+        // scales every icon to a fixed height. Put our 1:1 drawable back after it sets an icon.
+        Class<?> iconView = cls("com.android.systemui.statusbar.StatusBarIconView", lp.classLoader);
+        if (iconView != null) {
+            XC_MethodHook unscale = new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam p) {
+                    try {
+                        unscaleIcon((ImageView) p.thisObject);
+                    } catch (Throwable t) {
+                        logOnce("icon scale: " + t);
+                    }
+                }
+            };
+            count(counts, "StatusBarIconView.set", XposedBridge.hookAllMethods(iconView, "set", unscale));
+            count(counts, "StatusBarIconView.onConfigurationChanged", XposedBridge.hookAllMethods(iconView, "onConfigurationChanged", unscale));
+        }
+
+        // Battery
         Battery.hook(lp.classLoader, counts);
 
         // 3. Network type label / corner icon / arrows
@@ -164,9 +194,97 @@ public class Hook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
                     }
                 }
             };
+            count(counts, "mobile.fromContext", XposedBridge.hookAllMethods(mobile, "fromContext", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam p) {
+                    try {
+                        if (!(p.getResult() instanceof View)) return;
+                        MOBILE_VIEWS.add((View) p.getResult());
+                        moveLabelAfterBars(p.getResult());
+                    } catch (Throwable t) {
+                        logOnce("label position: " + t);
+                    }
+                }
+            }));
             for (String m : new String[] {"applyMobileState", "setNetworkIcon", "setCustomizedOpViews", "showWfcIfAirplaneMode"})
                 count(counts, m, XposedBridge.hookAllMethods(mobile, m, after));
         }
+
+        // 4a. Slot order: Wi-Fi right of the signal bars
+        Class<?> list = cls("com.android.systemui.statusbar.phone.StatusBarIconList", lp.classLoader);
+        if (list != null) {
+            count(counts, "StatusBarIconList.<init>", XposedBridge.hookAllConstructors(list, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam p) {
+                    try {
+                        if (p.args.length > 0 && p.args[0] instanceof String[])
+                            p.args[0] = wifiAfterMobile((String[]) p.args[0]);
+                    } catch (Throwable t) {
+                        logOnce("slot order: " + t);
+                    }
+                }
+            }));
+        }
+
+        // 4b. Wi-Fi connected: hide "4G"
+        Class<?> policy = cls("com.android.systemui.statusbar.phone.StatusBarSignalPolicy", lp.classLoader);
+        if (policy != null) {
+            count(counts, "updateWifiIconWithState", XposedBridge.hookAllMethods(policy, "updateWifiIconWithState", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam p) {
+                    try {
+                        onWifiState(p.thisObject, p.args[0]);
+                    } catch (Throwable t) {
+                        logOnce("wifi state: " + t);
+                    }
+                }
+            }));
+        }
+    }
+
+    /** Same slots, with "wifi" moved to just after "mobile". */
+    private static String[] wifiAfterMobile(String[] slots) {
+        java.util.List<String> l = new java.util.ArrayList<>(java.util.Arrays.asList(slots));
+        int wifi = l.indexOf("wifi"), mobile = l.indexOf("mobile");
+        if (wifi < 0 || mobile < 0 || wifi > mobile) return slots;
+        l.remove(wifi);
+        l.add(mobile, "wifi"); // "mobile" is now at mobile - 1
+        return l.toArray(new String[0]);
+    }
+
+    /** Move mNetworkType to just after the frame that holds the signal bars. */
+    private static void moveLabelAfterBars(Object v) {
+        View label = (View) get(v, "mNetworkType");
+        View bars = (View) get(v, "mMobile");
+        if (label == null || bars == null || !(label.getParent() instanceof ViewGroup)) return;
+        ViewGroup group = (ViewGroup) label.getParent();
+        View frame = bars;
+        while (frame != null && frame.getParent() != group)
+            frame = frame.getParent() instanceof View ? (View) frame.getParent() : null;
+        if (frame == null || group.indexOfChild(label) > group.indexOfChild(frame)) return;
+        ViewGroup.LayoutParams lp = label.getLayoutParams();
+        if (lp instanceof ViewGroup.MarginLayoutParams)
+            ((ViewGroup.MarginLayoutParams) lp).setMarginStart(Res.px(label.getResources(), LABEL_GAP_DP));
+        group.removeView(label);
+        group.addView(label, group.indexOfChild(frame) + 1, lp);
+    }
+
+    private static void onWifiState(Object policy, Object state) {
+        if (state == null) return;
+        Object visible = get(state, "visible"), resId = get(state, "resId");
+        boolean internet = false;
+        if (Boolean.TRUE.equals(visible) && resId instanceof Integer && (Integer) resId > 0) {
+            android.content.Context ctx = (android.content.Context) get(policy, "mContext");
+            // ic_no_internet_wifi_signal_<n>, ic_qs_no_internet_[un]available
+            internet = ctx == null || !ctx.getResources().getResourceEntryName((Integer) resId).contains("no_internet");
+        }
+        if (internet == wifiHasInternet) return;
+        wifiHasInternet = internet;
+        View[] views;
+        synchronized (MOBILE_VIEWS) {
+            views = MOBILE_VIEWS.toArray(new View[0]);
+        }
+        for (View v : views) if (v != null) fixMobile(v);
     }
 
     private static void count(StringBuilder sb, String name, Set<?> s) {
@@ -210,6 +328,12 @@ public class Hook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
     }
 
     private static void sizeWifi(Object v) {
+        // The arrows are blank, but their padding still widens the gap while data moves (the icons to the
+        // left jump). The signal spacer separated Wi-Fi from the mobile icon that used to follow it.
+        for (String name : new String[] {"mInoutContainer", "mSignalSpacer"}) {
+            View gap = (View) get(v, name);
+            if (gap != null && gap.getVisibility() != View.GONE) gap.setVisibility(View.GONE);
+        }
         ImageView icon = (ImageView) get(v, "mWifiIcon");
         if (icon == null) return;
         int px = Res.px(icon.getResources(), Res.wifiDp);
@@ -219,6 +343,26 @@ public class Hook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
             lp.height = px;
             icon.setLayoutParams(lp);
         }
+    }
+
+    private static void unscaleIcon(ImageView v) throws IllegalAccessException {
+        if (get(v, "mNotification") != null) return; // app notification icon
+        Object sbi = get(v, "mIcon"); // com.android.internal.statusbar.StatusBarIcon
+        Object icon = sbi == null ? null : get(sbi, "icon");
+        if (!(icon instanceof android.graphics.drawable.Icon)) return;
+        android.graphics.drawable.Icon ic = (android.graphics.drawable.Icon) icon;
+        if (ic.getType() != android.graphics.drawable.Icon.TYPE_RESOURCE
+                || !"com.android.systemui".equals(ic.getResPackage())) return;
+        String asset = Res.lookup(v.getResources(), ic.getResId());
+        if (asset == null || asset.isEmpty()) return;
+        if (!(v.getDrawable() instanceof Res.Icon)) {
+            Drawable d = Res.drawable(v.getResources(), asset);
+            if (d == null) return;
+            v.setImageDrawable(d);
+        }
+        Field scale = field(v.getClass(), "mIconScale");
+        if (scale != null) scale.setFloat(v, 1f);
+        v.invalidate();
     }
 
     private static void fixMobile(Object v) {
@@ -231,14 +375,30 @@ public class Hook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
         if (inout != null && inout.getVisibility() != View.GONE) inout.setVisibility(View.GONE);
         if (networkType == null) return;
 
-        int typeId = 0;
+        if (wifiHasInternet) {
+            if (networkType.getVisibility() != View.GONE) {
+                networkType.setVisibility(View.GONE);
+                networkType.setTag(HIDDEN_BY_WIFI, Boolean.TRUE);
+            }
+            return;
+        }
+
+        int typeId = 0, networkIcon = 0;
         Object state = get(v, "mState");
         if (state != null) {
             Object t = get(state, "typeId");
             if (t instanceof Integer) typeId = (Integer) t;
+            Object n = get(state, "networkIcon");
+            if (n instanceof Integer) networkIcon = (Integer) n;
         }
 
         Drawable current = networkType.getDrawable();
+        // MTK only sets its label again when the icon changes, so bring back the one we hid.
+        // Not in airplane mode with Wi-Fi calling (mIsWfcCase): MTK hides the label itself then.
+        if (networkType.getTag(HIDDEN_BY_WIFI) != null && !Boolean.TRUE.equals(get(v, "mIsWfcCase"))) {
+            networkType.setTag(HIDDEN_BY_WIFI, null);
+            if (networkIcon > 0 && current != null) networkType.setVisibility(View.VISIBLE);
+        }
         Object oursTag = networkType.getTag(OURS_DRAWABLE);
         boolean ours = oursTag != null && oursTag == current;
         if (oursTag != null && !ours) { // MTK replaced our image: it owns the view now

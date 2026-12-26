@@ -17,7 +17,7 @@ import java.util.zip.ZipFile;
 
 /**
  * Replaces SystemUI's status bar drawables with PNGs bundled in this module's assets/icons/
- * (rendered on the Mac by render.py, render_wifi.py, render_4g.py), and two size dimens.
+ * (rendered on the Mac by render.py, render_wifi.py, render_labels.py, render_status.py), and two size dimens.
  *
  * Drawables are swapped in ResourcesImpl.loadDrawable, which every path goes through
  * (Context.getDrawable, ImageView.setImageResource, android:src in layouts, level-list children).
@@ -39,8 +39,22 @@ final class Res {
             TABLE.put("com.android.systemui:drawable/ic_no_internet_wifi_signal_" + n, "icons/wifi_noinet_" + n + ".png");
             TABLE.put("com.android.systemui:drawable/stat_sys_wifi6_signal_" + n, "icons/wifi_" + n + ".png");
         }
-        // Left "4G" label (MTK network_type) in the clock's font and size.
-        TABLE.put("com.android.systemui:drawable/ic_4g_mobiledata", "icons/net_4g.png");
+        // Network type label (MTK network_type), in the battery number's font. SystemUI has no
+        // ic_..._mobiledata for some types; Hook.mapToMtk then shows stat_sys_data_fully_connected_<x>.
+        String[][] labels = {
+                {"ic_g_mobiledata", "g"}, {"ic_e_mobiledata", "e"}, {"ic_1x_mobiledata", "1x"},
+                {"ic_3g_mobiledata", "3g"}, {"ic_4g_mobiledata", "4g"}, {"ic_4g_lte_mobiledata", "lte"},
+                {"ic_4g_lte_plus_mobiledata", "lte_plus"}, {"ic_5g_plus_mobiledata_default", "5g_plus"},
+                {"stat_sys_network_type_5g", "5g"},
+                {"stat_sys_data_fully_connected_h", "h"}, {"stat_sys_data_fully_connected_h_plus", "h_plus"},
+                {"stat_sys_data_fully_connected_4g_plus", "4g_plus"},
+                {"stat_sys_data_fully_connected_lte", "lte"}, {"stat_sys_data_fully_connected_lte_plus", "lte_plus"},
+                {"stat_sys_data_fully_connected_5g", "5g"}, {"stat_sys_data_fully_connected_5g_e", "5g_e"}};
+        for (String[] l : labels)
+            TABLE.put("com.android.systemui:drawable/" + l[0], "icons/net_" + l[1] + ".png");
+        TABLE.put("com.android.systemui:drawable/stat_sys_vpn_ic", "icons/vpn.png");
+        TABLE.put("com.android.systemui:drawable/stat_sys_ringer_silent", "icons/mute.png");
+        TABLE.put("com.android.systemui:drawable/stat_sys_ringer_vibrate", "icons/vibrate.png");
         // Hidden: corner "4G" (AOSP mobile_type), VoLTE badge, data activity arrows.
         TABLE.put("com.android.systemui:drawable/stat_sys_data_fully_connected_4g", EMPTY);
         TABLE.put("com.android.systemui:drawable/stat_sys_volte", EMPTY);
@@ -50,7 +64,7 @@ final class Res {
 
     static String modulePath;
     /** Signal icon (SignalDrawable intrinsic size) and Wi-Fi icon view size, in dp. */
-    static float signalDp = 21, wifiDp = 17;
+    static float signalDp = 21, wifiDp = 21;
 
     /**
      * resource id -> asset path / EMPTY, or NONE if we don't replace it. Only framework (0x01) and
@@ -69,8 +83,8 @@ final class Res {
             Properties p = new Properties();
             try (InputStream in = z.getInputStream(e)) { p.load(in); }
             signalDp = Float.parseFloat(p.getProperty("signal_dp", "21"));
-            wifiDp = Float.parseFloat(p.getProperty("wifi_dp", "17"));
-            Battery.widthDp = Float.parseFloat(p.getProperty("battery_width_dp", "30"));
+            wifiDp = Float.parseFloat(p.getProperty("wifi_dp", "21"));
+            Battery.widthDp = Float.parseFloat(p.getProperty("battery_width_dp", "31"));
             Battery.heightDp = Float.parseFloat(p.getProperty("battery_height_dp", "25"));
         } catch (Throwable t) {
             Hook.logOnce("config: " + t);
@@ -95,11 +109,16 @@ final class Res {
         return a == NONE ? null : a;
     }
 
+    /** Marks a drawable as ours, already at its on-screen pixel size. */
+    static final class Icon extends BitmapDrawable {
+        Icon(Resources r, Bitmap b) { super(r, b); }
+    }
+
     static Drawable drawable(Resources r, String asset) {
         if (asset.isEmpty()) return new ColorDrawable(0); // no intrinsic size: wrap_content views collapse
         Bitmap b = BITMAPS.get(asset);
         if (b == null) return null; // failed to load at startup: fall back to the stock drawable
-        BitmapDrawable d = new BitmapDrawable(r, b);
+        BitmapDrawable d = new Icon(r, b);
         d.setTargetDensity(b.getDensity()); // draw 1:1 at the PNG's pixel size
         return d;
     }

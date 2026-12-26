@@ -23,7 +23,7 @@ import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 
 /**
- * Replaces SystemUI's battery icon (status bar, lock screen, QS header) with IOS16Battery, hides
+ * Replaces SystemUI's battery icon (status bar, lock screen, QS header) with PillBattery, hides
  * the separate percentage text, and sizes the icon view. Approach follows Iconify 7.3.0
  * BatteryStyleManager (GPL-3.0), trimmed to what this phone's SystemUI has.
  */
@@ -34,8 +34,8 @@ final class Battery {
     /** BatteryMeterView.MODE_OFF: never show the percentage text. */
     private static final int MODE_OFF = 2;
 
-    /** Width x height of the battery icon view in dp (Iconify setting was 30 x 25). */
-    static float widthDp = 30, heightDp = 25;
+    /** Battery icon view in dp: width while charging (narrower otherwise, there's no bolt) x height. */
+    static float widthDp = 31, heightDp = 25;
 
     // Added on the main thread, read from BatteryControllerImpl callbacks (any thread).
     private static final List<WeakReference<View>> VIEWS = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -56,9 +56,9 @@ final class Battery {
 
         count(counts, "battery.<init>", XposedBridge.hookAllConstructors(meter, after(p -> install((View) p.thisObject, p.args))));
         count(counts, "battery.updateColors", XposedBridge.hookAllMethods(meter, "updateColors", after(p -> {
-            IOS16Battery d = drawable(p.thisObject);
+            PillBattery d = drawable(p.thisObject);
             if (d != null && p.args.length == 3)
-                d.setColors((Integer) p.args[0], (Integer) p.args[1], (Integer) p.args[2]);
+                d.setColor((Integer) p.args[2]); // foreground, background, single tone
         })));
         // SystemUI sizes the icon view from its own dimens here: use ours instead.
         count(counts, "battery.scaleBatteryMeterViews", XposedBridge.hookAllMethods(meter, "scaleBatteryMeterViews", new XC_MethodHook() {
@@ -66,7 +66,7 @@ final class Battery {
             protected void beforeHookedMethod(MethodHookParam p) {
                 try {
                     if (drawable(p.thisObject) == null) return; // not ours: let SystemUI do it
-                    size((ImageView) get(p.thisObject, "mBatteryIconView"));
+                    size((View) p.thisObject);
                     p.setResult(null);
                 } catch (Throwable t) {
                     Hook.logOnce("battery scale: " + t);
@@ -76,7 +76,7 @@ final class Battery {
         // SystemUI may put its own drawable back (unknown state) and re-show the percentage.
         XC_MethodHook reassert = after(p -> {
             View v = (View) p.thisObject;
-            IOS16Battery d = drawable(v);
+            PillBattery d = drawable(v);
             if (d == null) return;
             ImageView icon = (ImageView) get(v, "mBatteryIconView");
             if (icon != null && icon.getDrawable() != d) icon.setImageDrawable(d);
@@ -114,11 +114,13 @@ final class Battery {
         ImageView icon = (ImageView) get(v, "mBatteryIconView");
         if (icon == null) { Hook.logOnce("battery: no mBatteryIconView"); return; }
         Context ctx = v.getContext();
-        IOS16Battery d = new IOS16Battery(ctx.getResources().getDisplayMetrics().density,
+        PillBattery d = new PillBattery(widthDp * ctx.getResources().getDisplayMetrics().density,
                 frameColor(ctx, args), font(ctx));
         v.setTag(TAG_DRAWABLE, d);
         icon.setImageDrawable(d);
-        size(icon);
+        // Whole-pixel position; the default FIT_CENTER can land on half a pixel and blur the edges
+        icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        size(v);
         setInt(v, "mShowPercentMode", MODE_OFF);
         call(v, "updateShowPercent"); // removes a percentage view the constructor already added
         hidePercent(v);
@@ -166,7 +168,9 @@ final class Battery {
                 }
                 if (!tmp.renameTo(f)) { Hook.logOnce("battery: font copy failed"); return fallback; }
             }
-            font = Typeface.createFromFile(f);
+            // Variable fonts: use a bold weight (static fonts ignore this)
+            font = new Typeface.Builder(f).setFontVariationSettings("'wght' 800").build();
+            if (font == null) font = Typeface.createFromFile(f);
             fontLoaded = true; // only on success: a transient failure retries with the next view
             return font;
         } catch (Throwable t) {
@@ -175,8 +179,10 @@ final class Battery {
         }
     }
 
-    private static void size(ImageView icon) {
-        if (icon == null || !(icon.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) return;
+    private static void size(View v) {
+        ImageView icon = (ImageView) get(v, "mBatteryIconView");
+        PillBattery d = drawable(v);
+        if (d == null || icon == null || !(icon.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) return;
         Resources r = icon.getResources();
         float scale = 1f;
         try {
@@ -184,7 +190,7 @@ final class Battery {
             if (id != 0) { TypedValue tv = new TypedValue(); r.getValue(id, tv, true); scale = tv.getFloat(); }
         } catch (Throwable ignored) { }
         float density = r.getDisplayMetrics().density;
-        int w = (int) ((int) (widthDp * density) * scale), h = (int) ((int) (heightDp * density) * scale);
+        int w = Math.round(widthDp * density * scale * d.widthUnits() / PillBattery.WIDTH_CHARGING), h = (int) ((int) (heightDp * density) * scale);
         int mb = 0;
         try {
             int id = r.getIdentifier("battery_margin_bottom", "dimen", "com.android.systemui");
@@ -216,7 +222,7 @@ final class Battery {
 
     /** Level / charging / battery saver from BatteryControllerImpl (as Iconify), else the view's own fields. */
     private static void refresh(View v) {
-        IOS16Battery d = drawable(v);
+        PillBattery d = drawable(v);
         if (d == null) return;
         Object c = controller;
         int level = intField(c != null ? c : v, "mLevel", intField(v, "mLevel", 0));
@@ -226,11 +232,12 @@ final class Battery {
                 : bool(v, "mCharging");
         boolean powerSave = c != null && bool(c, "mPowerSave");
         d.setState(level, charging, powerSave);
+        size(v); // the width depends on charging
     }
 
-    private static IOS16Battery drawable(Object v) {
+    private static PillBattery drawable(Object v) {
         Object d = v instanceof View ? ((View) v).getTag(TAG_DRAWABLE) : null;
-        return d instanceof IOS16Battery ? (IOS16Battery) d : null;
+        return d instanceof PillBattery ? (PillBattery) d : null;
     }
 
     // --- small helpers ---

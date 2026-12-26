@@ -21,7 +21,7 @@ mkxml() {  # $1=out file, then pairs of target png
 # Hidden icons: VoLTE badge, data activity arrows next to "4G" (shown by MTK code even though config_showActivity=false).
 mkxml /data/system/q25_hv.xml stat_sys_volte empty.png "" ic_activity_down empty.png "" ic_activity_up empty.png ""
 # "4G" label. Two views show it (resource ids confirmed from SystemUI's state dump):
-#  - network_type (MTK, LEFT of the bars), set by setNetworkIcon(): ic_4g_mobiledata -> clock-matched PNG (render_4g.py)
+#  - network_type (MTK, LEFT of the bars), set by setNetworkIcon(): ic_4g_mobiledata -> clock-sized PNG (render_labels.py)
 #  - mobile_type (AOSP, drawn INSIDE the signal icon's top-left corner) from state.typeId:
 #    stat_sys_data_fully_connected_4g -> empty, so nothing ever lands on the bars.
 #  The Xposed module (xposed/) hides mobile_type and shows the label on the left when MTK doesn't.

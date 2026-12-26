@@ -2,7 +2,7 @@
 # Build + sign the Xposed module APK without Gradle. Output: xposed/build/q25-modern-status-bar-icons.apk
 #
 # Needs: Android SDK (build-tools + platforms;android-34 or newer), JDK 17+, zip.
-# Bundles the rendered icons (../bars, ../wifi, ../net_4g.png) and sizes into assets/.
+# Bundles the rendered icons (../bars, ../wifi, ../status, ../labels) and sizes into assets/.
 #
 # Settings (environment variables, or put them in ../local.env, which is not committed):
 #   ANDROID_HOME   Android SDK (default: $ANDROID_SDK_ROOT, ~/Library/Android/sdk, ~/Android/Sdk,
@@ -20,8 +20,8 @@ cd "$(dirname "$0")"
 [ -f ../local.env ] && . ../local.env
 
 SIGNAL_DP=${SIGNAL_DP:-21}
-WIFI_DP=${WIFI_DP:-17}
-BATTERY_W=${BATTERY_W:-30}
+WIFI_DP=${WIFI_DP:-21}
+BATTERY_W=${BATTERY_W:-31}
 BATTERY_H=${BATTERY_H:-25}
 
 die() { echo "build.sh: $*" >&2; exit 1; }
@@ -66,7 +66,7 @@ fi
 command rm -rf build/res build/stubs build/classes build/dex build/assets build/*.apk
 mkdir -p build/res build/stubs build/classes build/dex build/assets/icons
 cp assets/xposed_init build/assets/
-cp -p ../bars/*.png ../wifi/*.png ../net_4g.png build/assets/icons/
+cp -p ../bars/*.png ../wifi/*.png ../status/*.png ../labels/*.png build/assets/icons/
 if [ -n "$BATTERY_FONT" ]; then
   [ -f "$BATTERY_FONT" ] || die "BATTERY_FONT not found: $BATTERY_FONT"
   mkdir -p build/assets/fonts

@@ -6,10 +6,12 @@ Cleaner, modern status bar icons for the **Zinwa Q25**: an Xposed module, with n
 
 ## What you get
 
-- **Signal:** BlackBerry 10-style bars with rounded corners.
-- **Wi-Fi:** modern icons in the same style.
-- **4G:** one clean label, the same size as the clock. No more corner "4G" or data arrows.
-- **Battery:** iOS-style pill with the level inside. Green while charging, yellow in battery saver, red when low.
+- **Arrangement:** like Android 17: signal bars, 4G, Wi-Fi, battery.
+- **Signal:** Android 17-style bars with round ends.
+- **Wi-Fi:** a bold dot and two arcs in the same style.
+- **3G / 4G / 5G:** one clean label, the same height as the clock, in the font of the battery number. Hidden while Wi-Fi is connected; shown again if the Wi-Fi has no internet. No more corner "4G" or data arrows.
+- **Battery:** a pill with the level inside. Green with a bolt while charging, yellow in battery saver, red when low.
+- **VPN, mute, vibrate:** a solid key, a crossed-out bell, and a solid phone with a line on each side.
 - **VoLTE:** the badge is gone.
 
 ## What you need
