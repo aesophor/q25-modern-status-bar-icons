@@ -1,8 +1,10 @@
 # Q25 Modern Status Bar Icons
 
-Cleaner, modern status bar icons for the **Zinwa Q25**: an Xposed module, with no flashing and no system files changed.
+Android 17-style status bar icons for the **Zinwa Q25**: an Xposed module, with no flashing and no system files changed.
 
 ![status bar](doc/statusbar-icons.png)
+
+*Top: on mobile data. Bottom: on Wi-Fi.*
 
 ## What you get
 
@@ -49,4 +51,4 @@ See [doc/DEVELOPMENT.md](doc/DEVELOPMENT.md).
 
 ## License
 
-GPL-3.0. The battery is ported from [Iconify](https://github.com/Mahmud0808/Iconify). See [NOTICE](NOTICE).
+GPL-3.0. The battery code is based on [Iconify](https://github.com/Mahmud0808/Iconify). The battery number uses digits from [Google Sans Flex](https://github.com/googlefonts/googlesans-flex) (SIL Open Font License 1.1). See [NOTICE](NOTICE).

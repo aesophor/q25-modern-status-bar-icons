@@ -10,5 +10,6 @@ local.env
 # Fonts are not redistributable here: bring your own (see README)
 fonts/*.ttf
 fonts/*.otf
+fonts/*-OFL.txt
 # macOS
 .DS_Store

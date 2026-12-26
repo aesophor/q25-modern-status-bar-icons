@@ -12,6 +12,7 @@
 #                  first build. Keep using the same key, or updates won't install over the old APK.
 #   BATTERY_FONT   font file for the number inside the battery (default: ../fonts/battery.otf or
 #                  .ttf if present, else the phone's sans-serif-condensed bold is used)
+#   BATTERY_FONT_LICENSE   license text to put next to the font in the APK (needed to share OFL fonts)
 #   NO_FONT=1      bundle no font even if one is present (use this for public release builds)
 #   SIGNAL_DP WIFI_DP BATTERY_W BATTERY_H   icon sizes in dp (keep render.py / render_wifi.py
 #                  --icon in sync with SIGNAL_DP / WIFI_DP)
@@ -71,6 +72,10 @@ if [ -n "$BATTERY_FONT" ]; then
   [ -f "$BATTERY_FONT" ] || die "BATTERY_FONT not found: $BATTERY_FONT"
   mkdir -p build/assets/fonts
   cp -p "$BATTERY_FONT" build/assets/fonts/battery.${BATTERY_FONT##*.}
+  if [ -n "$BATTERY_FONT_LICENSE" ]; then
+    [ -f "$BATTERY_FONT_LICENSE" ] || die "BATTERY_FONT_LICENSE not found: $BATTERY_FONT_LICENSE"
+    cp -p "$BATTERY_FONT_LICENSE" build/assets/fonts/LICENSE.txt
+  fi
   echo "Battery font: $BATTERY_FONT"
 else
   echo "Battery font: none bundled, using the phone's sans-serif-condensed bold"

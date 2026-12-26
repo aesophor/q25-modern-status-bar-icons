@@ -45,17 +45,18 @@ Keep using the same signing key. Android won't install an update signed with a d
 
 No font is included. By default, the battery number uses the phone's `sans-serif-condensed` bold. For another look, supply a font you have the rights to use: set `BATTERY_FONT`, or put it at `fonts/battery.otf` or `fonts/battery.ttf`. The build bundles it into the APK.
 
-### Release build vs. personal build
+### With or without a bundled font
 
 ```sh
-# Release (for sharing): no font bundled, the battery uses the phone's condensed bold
+# No font bundled, the battery uses the phone's condensed bold
 NO_FONT=1 ./xposed/build.sh
 
-# Android 17 look: bundles Google Sans Flex (rounded digits)
-BATTERY_FONT="$PWD/fonts/GoogleSansFlex-digits.ttf" ./xposed/build.sh
+# Release, Android 17 look: bundles Google Sans Flex (rounded digits)
+BATTERY_FONT="$PWD/fonts/GoogleSansFlex-digits.ttf" \
+BATTERY_FONT_LICENSE="$PWD/fonts/GoogleSansFlex-OFL.txt" ./xposed/build.sh
 ```
 
-Google Sans Flex is under the SIL Open Font License: get it from [google/fonts](https://github.com/google/fonts/tree/main/ofl/googlesansflex). The digits file is that font cut down with fonttools to `0`-`9` at `wght=600 ROND=100 opsz=18 slnt=0 wdth=100`. If you share an APK that contains it, include its license text; with `NO_FONT=1` there is nothing to include.
+Google Sans Flex is under the SIL Open Font License: get it from [google/fonts](https://github.com/google/fonts/tree/main/ofl/googlesansflex). The digits file is that font cut down with fonttools to `0`-`9` at `wght=600 ROND=100 opsz=18 slnt=0 wdth=100`. If you share an APK that contains it, include its license text (`BATTERY_FONT_LICENSE` puts it in the APK); with `NO_FONT=1` there is nothing to include.
 
 ## Install a development build
 
