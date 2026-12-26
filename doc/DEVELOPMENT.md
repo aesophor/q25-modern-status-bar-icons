@@ -1,6 +1,6 @@
 # Development
 
-How to build, change, test and release the module, and how it works inside SystemUI. State of this document: version 1.1.1, tested on BenOS (Android 14, 720x720, 208 dpi).
+How to build, change, test and release the module, and how it works inside SystemUI. State of this document: version 1.1.2, tested on BenOS (Android 14, 720x720, 208 dpi).
 
 **Quick start** (phone connected with USB debugging):
 
@@ -99,7 +99,7 @@ The icons are PNGs rendered by the Python scripts at exact on-screen pixel size,
 |---|---|---|
 | Signal bars | `python3 render.py bars --icon 21` | Also `--right`, `--bar`, `--gap`, `--height` (screen px), `--first`, `--dim` |
 | Wi-Fi | `python3 render_wifi.py wifi --icon 21` | Also `--height`, `--right` (screen px), `--dim` |
-| VPN, mute, vibrate, Do Not Disturb, hotspot, Bluetooth | `python3 render_status.py status` | Also `--scale`, `--height` (PNG height, px) |
+| VPN, mute, vibrate, Do Not Disturb, hotspot, Bluetooth, airplane | `python3 render_status.py status` | Also `--scale`, `--height` (PNG height, px) |
 | Network labels (3G, 4G, 5G, ...) | `python3 render_labels.py labels` | Also `--cap-px`, `--weight`, `--right`. Needs the full Google Sans Flex font as `fonts/GoogleSansFlex.ttf` |
 
 All sizes marked px are real screen pixels. `render.py` and `render_wifi.py` take `--density` (default 208, check with `adb shell wm density`).
@@ -114,8 +114,8 @@ A gap is the blank space inside the PNGs plus SystemUI's own padding. Current ga
 
 | Between | Gap | Change it with |
 |---|---|---|
-| VPN and mute | 8 px | canvas width in `render_status.py`: `Icon(27,3)` = 27 px wide, 3 px blank on the left |
-| Mute, vibrate or Do Not Disturb and bars | 8 px | canvas width in `render_status.py`: `Icon(22,3)` (hotspot: `Icon(25,3)`, Bluetooth: `Icon(20,3)`) |
+| VPN, Bluetooth, mute, vibrate, Do Not Disturb, hotspot and the next icon or the bars | 8 px | canvas in `render_status.py`: `Icon(27,5)` = 27 px wide, 5 px blank on the left. Keep 5 px left and 3 px right |
+| Airplane and battery | 9 px | same, with 4 px on the right |
 | Bars and Wi-Fi | 8 px | `render.py --right`, or a wider `render_wifi.py --icon` (plus `WIFI_DP`) |
 | Bars and network label | about 5 px | `LABEL_GAP_DP` in `Hook.java` |
 | Network label and battery | about 7 px | `render_labels.py --right` |
@@ -124,7 +124,7 @@ A gap is the blank space inside the PNGs plus SystemUI's own padding. Current ga
 ### Replace another icon
 
 1. Find its resource name: `adb shell dumpsys activity service com.android.systemui/.SystemUIService StatusBarIconControllerImpl` lists every slot with its icon id. Look the id up in SystemUI's `res/values/public.xml` (see [After a system update](#after-a-system-update) for how to unpack it).
-2. Put a white PNG with a transparent background in `status/`, at its exact on-screen pixel size. SystemUI tints it.
+2. Put a white PNG with a transparent background in `status/`, at its exact on-screen pixel size, with 5 px blank on the left and 3 px on the right. SystemUI tints it.
 3. Add a line to `TABLE` in `Res.java`: `TABLE.put("com.android.systemui:drawable/<name>", "icons/<file>.png");`. Use `EMPTY` instead of a file to hide an icon.
 
 ## Test
@@ -146,6 +146,8 @@ adb shell am broadcast -a com.android.systemui.demo -e command status -e volume 
 adb shell am broadcast -a com.android.systemui.demo -e command exit
 adb shell settings put global sysui_demo_allowed 0
 ```
+
+Demo mode is only good for checking how an icon looks: it puts Wi-Fi left of the bars and doesn't show the airplane icon. Check order and gaps with the real icons.
 
 Demo mode can't show other network labels (3G, 5G, ...): MediaTek's label always follows the real network.
 
@@ -173,6 +175,8 @@ Take a screenshot with `adb exec-out screencap -p > shot.png` and zoom in: edges
 - **Sizes:** sets `SignalDrawable.mIntrinsicSize` after its constructor, the size of the Wi-Fi `ImageView` in `StatusBarWifiView`. For the icons from `status/`, SystemUI makes a resized copy and scales it again, so after `StatusBarIconView.set` the module puts its own drawable back and sets `mIconScale` to 1.
 - **Network label:** after each `StatusBarMobileView` update, hides the corner type icon and the activity arrows. If MTK isn't showing its own label, the module shows the matching one there. The label is moved to the right of the bars when the view is inflated.
 - **Arrangement:** moves the `wifi` slot after `mobile` in `StatusBarIconList`'s constructor. `StatusBarSignalPolicy.updateWifiIconWithState` tells the module when Wi-Fi is connected; "4G" is hidden then, unless the Wi-Fi has no internet (icon name contains `no_internet`). The blank Wi-Fi arrows and the spacer after Wi-Fi are removed in `sizeWifi`, because their padding moved the other icons.
+- **Icon order:** otherwise SystemUI's own, the same as Android 17: VPN, Bluetooth, mute, Do Not Disturb, hotspot, bars, network label, Wi-Fi, airplane, battery.
+- **Internet tile:** with a VPN over mobile data, fills in the SIM that SystemUI misses, or the tile stays blank (`fixVpnSubId`, see [Pitfalls](#pitfalls)).
 - **Battery:** puts its own drawable (`PillBattery`) into each `BatteryMeterView`, updates it from `BatteryControllerImpl`, follows the status bar's light/dark colors, and turns the separate percentage off.
 
 Every hook catches its own errors. If a system update renames something, that part stays stock and a line is logged.
@@ -181,7 +185,7 @@ Every hook catches its own errors. If a system update renames something, that pa
 
 | File | What |
 |---|---|
-| `Hook.java` | Entry point; sizes, order, network label, Wi-Fi state, `status/` icon scaling |
+| `Hook.java` | Entry point; sizes, order, network label, Wi-Fi state, `status/` icon scaling, Internet tile fix |
 | `Res.java` | Table of replaced icons, PNG loading, sizes from `config.properties` |
 | `Battery.java` | Battery hooks: state, colors, view size, font |
 | `PillBattery.java` | Draws the battery |

@@ -13,7 +13,7 @@ Xposed module (legacy API) that restyles the Android 14 status bar on the Zinwa 
 
 - `Hook.java`: entry point.
   - `handleLoadPackage` is called twice in SystemUI's process, once with a class loader that lacks SystemUI classes. Global hooks (`loadDrawable`) run once. SystemUI class hooks run once, with the loader that resolves `BatteryMeterView`.
-  - Also holds the signal size, Wi-Fi size, icon order and MTK "4G" label logic.
+  - Also holds the signal size, Wi-Fi size, icon order and MTK "4G" label logic, and the blank Internet tile fix (`fixVpnSubId`).
 - `Res.java`: resource-name → asset table, PNGs preloaded at startup, `config.properties` sizes.
 - `Battery.java` + `PillBattery.java`: Android 17 style battery; hooks and state handling ported from Iconify 7.3.0 (GPL-3.0).
 

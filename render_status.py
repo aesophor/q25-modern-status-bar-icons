@@ -1,4 +1,4 @@
-# Render the Android 17 style VPN key, silent bell, vibrate, Do Not Disturb, hotspot and Bluetooth icon (white; SystemUI tints them).
+# Render the Android 17 style VPN key, silent bell, vibrate, Do Not Disturb, hotspot, Bluetooth and airplane icon (white; SystemUI tints them).
 # Output PNG = on-screen pixels at 208 dpi, drawn 1:1 (Hook.java keeps StatusBarIconView's scale at 1).
 # Usage: python3 -I render_status.py <outdir> [--scale 1] [--height 21]
 import argparse, math
@@ -23,15 +23,16 @@ class Icon:
     def save(s,name):
         a=s.im.resize((s.im.width//SS,o.height),Image.BOX)
         im=Image.new('RGBA',a.size,(255,255,255,0)); im.putalpha(a); im.save(f'{o.out}/{name}.png'); print(name,im.size,a.getbbox())
+# Every icon: 5 px blank on the left, 3 px on the right, so any two neighbors (and the bars) are 8 px apart.
 # Key: round head with a hole, solid shaft, one wide tooth
-k=Icon(27,3)
+k=Icon(27,5)
 k.disc(164,0,164)
 k.rect(270,-79,578,81,48,(False,True,True,False))
 k.rect(350,60,518,164,42,(False,False,True,True))
 k.disc(164,0,59,0)
 k.save('vpn')
 # Bell outline, crossed out from top left to bottom right
-b=Icon(22,3)
+b=Icon(24,5)
 W=64
 arc=[(258+122*math.cos(math.radians(t)),-67+122*math.sin(math.radians(t))) for t in range(-116,1,4)]
 b.line(arc+[(380,-7)],W)                       # right half of the dome
@@ -42,24 +43,34 @@ b.d.pieslice([b.X(204),b.Y(140),b.X(308),b.Y(240)],0,180,fill=255)  # clapper
 b.line([(30,-207),(448,215)],60)               # slash
 b.save('mute')
 # Vibrate: solid phone with a short line on each side (sizes in px, on the pixel grid)
-v=Icon(22,3,0.5)
+v=Icon(24,5,0.5)
 u=1/K
 v.rect(3.5*u,-7*u,12.5*u,7*u,1.2*u,(True,)*4)
 for x in (1,15): v.line([(x*u,-2.6*u),(x*u,2.6*u)],2*u)
 v.save('vibrate')
 # Do Not Disturb: solid disc with a rounded minus cut out (px, on the pixel grid; as tall as the bars)
-n=Icon(22,3,0.5)
+n=Icon(24,5,0.5)
 n.d.ellipse([n.X(0),n.Y(-8*u),n.X(16*u)-1,n.Y(8*u)-1],fill=255)  # -1: PIL includes the end pixel
 n.d.rounded_rectangle([n.X(4*u),n.Y(-u),n.X(12*u)-1,n.Y(u)-1],radius=u*K*SS,fill=0)
 n.save('dnd')
 # Hotspot: dot and two round-ended arcs, open at the bottom (px)
-h=Icon(25,3,2)
+h=Icon(27,5,2)
 for r,e in ((8.5,130),(4.75,127)):  # radius, arc end in degrees from straight up
     h.line([((9.5+r*math.sin(math.radians(t)))*u,-r*math.cos(math.radians(t))*u) for t in range(-e,e+1)],1.9*u)
 h.disc(9.5*u,0,1.9*u)
 h.save('hotspot')
 # Bluetooth connected: rounded rune with a dot on each side (px; the spine is on the pixel grid)
-t=Icon(20,3,0.5)
+t=Icon(22,5,0.5)
 t.line([(x*u,y*u) for x,y in ((2.4,-3),(10.4,3.7),(6,7.05),(6,-7.05),(10.4,-3.7),(2.4,3))],1.9*u)
 for x in (1.2,12.6): t.disc(x*u,0,1.2*u)
 t.save('bluetooth')
+# Airplane mode, pointing up (px from the center line; mirrored left/right)
+a=Icon(26,5,0.5)  # 4 px on the right: 9 px to the battery, like Wi-Fi
+def both(pts):  # filled polygon on both sides of the center line
+    for m in (1,-1): a.d.polygon([(a.X((8.5+m*x)*u),a.Y(y*u)) for x,y in pts],fill=255)
+def tip(x,y,r):
+    for m in (1,-1): a.disc((8.5+m*x)*u,y*u,r*u)
+a.line([(8.5*u,-6.5*u),(8.5*u,6*u)],3*u)                               # body
+both([(0,-3.6),(1.5,-2.6),(8,1.75),(7.7,3.65),(1.5,1.35),(0,1.35)]); tip(7.4,2.65,1.1)   # wings
+both([(0,3.6),(1.5,4.8),(3.9,6.4),(3.4,8),(0,7.2)]); tip(3.4,7.15,0.9)                  # tail
+a.save('airplane')
