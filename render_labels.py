@@ -21,6 +21,14 @@ def font(size):
     want={b'Optical Size':18,b'Width':100,b'Weight':o.weight,b'Roundness':o.round,b'Slant':0}
     axes=f.get_variation_axes(); assert all(a['name'] in want for a in axes),axes
     f.set_variation_by_axes([want[a['name']] for a in axes]); return f
+# Roaming "R", a superscript right of the label. Its view fits the image into 16 px, so the PNG is 16 px tall.
+def roaming():
+    l,t,r,b=font(1000).getbbox('H'); f=font(round(1000*9*SS/(b-t))); l,_,r,_=f.getbbox('R')
+    im=Image.new('L',(-(-(r-l)//SS)*SS,16*SS),0)
+    ImageDraw.Draw(im).text((-l,15*SS-f.getbbox('H')[3]),'R',font=f,fill=255)
+    a=im.resize((im.width//SS,16),Image.BOX)
+    png=Image.new('RGBA',a.size,(255,255,255,0)); png.putalpha(a); png.save(f'{o.out}/roaming.png'); print('R',a.size,a.getbbox())
+if o.only in (None,'R'): roaming()
 l,t,r,b=font(1000).getbbox('H'); f=font(round(1000*o.cap_px*SS/(b-t)))
 base=f.getbbox('H')[3]; H=round(o.cap_px)
 for name,text in LABELS.items():

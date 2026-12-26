@@ -7,7 +7,7 @@ xposed/debug.keystore
 *.idsig
 # Personal build settings
 local.env
-# Fonts are not redistributable here: bring your own (see README)
+# Fonts are not redistributable here: bring your own (see doc/DEVELOPMENT.md)
 fonts/*.ttf
 fonts/*.otf
 fonts/*-OFL.txt

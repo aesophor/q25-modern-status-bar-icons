@@ -4,7 +4,7 @@
 # Needs: Android SDK (build-tools + platforms;android-34 or newer), JDK 17+, zip.
 # Bundles the rendered icons (../bars, ../wifi, ../status, ../labels) and sizes into assets/.
 #
-# Settings (environment variables, or put them in ../local.env, which is not committed):
+# Settings (environment variables, or put them in ../local.env, which is not committed; a variable goes before local.env):
 #   ANDROID_HOME   Android SDK (default: $ANDROID_SDK_ROOT, ~/Library/Android/sdk, ~/Android/Sdk,
 #                  /opt/homebrew/share/android-commandlinetools)
 #   JAVA_HOME      JDK 17+ (default: the java on PATH)
@@ -13,12 +13,17 @@
 #   BATTERY_FONT   font file for the number inside the battery (default: ../fonts/battery.otf or
 #                  .ttf if present, else the phone's sans-serif-condensed bold is used)
 #   BATTERY_FONT_LICENSE   license text to put next to the font in the APK (needed to share OFL fonts)
-#   NO_FONT=1      bundle no font even if one is present (use this for public release builds)
+#   NO_FONT=1      bundle no font even if one is present
 #   SIGNAL_DP WIFI_DP BATTERY_W BATTERY_H   icon sizes in dp (keep render.py / render_wifi.py
 #                  --icon in sync with SIGNAL_DP / WIFI_DP)
 set -e
 cd "$(dirname "$0")"
-[ -f ../local.env ] && . ../local.env
+if [ -f ../local.env ]; then
+  given=$(export -p) font_given=${BATTERY_FONT+set}
+  . ../local.env
+  [ -z "$font_given" ] || BATTERY_FONT_LICENSE=  # the one in local.env is for the font in local.env
+  eval "$given"
+fi
 
 SIGNAL_DP=${SIGNAL_DP:-21}
 WIFI_DP=${WIFI_DP:-21}
@@ -42,6 +47,7 @@ for v in 34 35 36 37; do [ -f "$SDK/platforms/android-$v/android.jar" ] && JAR=$
 [ -n "$JAR" ] || die "no android.jar for API 34+ in $SDK/platforms (sdkmanager 'platforms;android-34')"
 if [ -n "$JAVA_HOME" ]; then JAVAC=$JAVA_HOME/bin/javac; KEYTOOL=$JAVA_HOME/bin/keytool
 else JAVAC=javac; KEYTOOL=keytool; fi
+[ -z "$JAVA_HOME" ] || { PATH=$JAVA_HOME/bin:$PATH; export PATH JAVA_HOME; }  # d8 and apksigner run the java on PATH
 command -v "$JAVAC" >/dev/null || die "javac not found: set JAVA_HOME to a JDK 17+"
 command -v zip >/dev/null || die "zip not found"
 
@@ -71,7 +77,11 @@ cp -p ../bars/*.png ../wifi/*.png ../status/*.png ../labels/*.png build/assets/i
 if [ -n "$BATTERY_FONT" ]; then
   [ -f "$BATTERY_FONT" ] || die "BATTERY_FONT not found: $BATTERY_FONT"
   mkdir -p build/assets/fonts
-  cp -p "$BATTERY_FONT" build/assets/fonts/battery.${BATTERY_FONT##*.}
+  case "$BATTERY_FONT" in
+    *.[oO][tT][fF]) cp -p "$BATTERY_FONT" build/assets/fonts/battery.otf;;
+    *.[tT][tT][fF]) cp -p "$BATTERY_FONT" build/assets/fonts/battery.ttf;;
+    *) die "BATTERY_FONT must be an .otf or .ttf file: $BATTERY_FONT";;
+  esac
   if [ -n "$BATTERY_FONT_LICENSE" ]; then
     [ -f "$BATTERY_FONT_LICENSE" ] || die "BATTERY_FONT_LICENSE not found: $BATTERY_FONT_LICENSE"
     cp -p "$BATTERY_FONT_LICENSE" build/assets/fonts/LICENSE.txt

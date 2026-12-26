@@ -159,7 +159,7 @@ final class Battery {
             if (e == null) e = z.getEntry("assets/fonts/battery.ttf");
             if (e == null) { fontLoaded = true; return font = fallback; } // none bundled
             String name = e.getName();
-            File f = new File(ctx.getCacheDir(), "q25-battery" + name.substring(name.lastIndexOf('.')));
+            File f = new File(ctx.getCacheDir(), "q25-battery-" + Long.toHexString(e.getCrc()) + name.substring(name.lastIndexOf('.')));
             if (!f.exists() || f.length() != e.getSize()) {
                 File tmp = new File(f.getPath() + ".tmp");
                 try (InputStream in = z.getInputStream(e); FileOutputStream out = new FileOutputStream(tmp)) {
@@ -167,6 +167,8 @@ final class Battery {
                     for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
                 }
                 if (!tmp.renameTo(f)) { Hook.logOnce("battery: font copy failed"); return fallback; }
+                File[] old = ctx.getCacheDir().listFiles((dir, n) -> n.startsWith("q25-battery") && !n.equals(f.getName()));
+                if (old != null) for (File o : old) o.delete(); // fonts of earlier builds
             }
             // Variable fonts: use a bold weight (static fonts ignore this)
             font = new Typeface.Builder(f).setFontVariationSettings("'wght' 800").build();
@@ -190,6 +192,7 @@ final class Battery {
             if (id != 0) { TypedValue tv = new TypedValue(); r.getValue(id, tv, true); scale = tv.getFloat(); }
         } catch (Throwable ignored) { }
         float density = r.getDisplayMetrics().density;
+        d.setChargingWidth(widthDp * density); // the density can change while the view lives on
         int w = Math.round(widthDp * density * scale * d.widthUnits() / PillBattery.WIDTH_CHARGING), h = (int) ((int) (heightDp * density) * scale);
         int mb = 0;
         try {
@@ -227,8 +230,7 @@ final class Battery {
         Object c = controller;
         int level = intField(c != null ? c : v, "mLevel", intField(v, "mLevel", 0));
         boolean charging = c != null
-                ? (bool(c, "mPluggedIn") || bool(c, "mCharging") || bool(c, "mWirelessCharging"))
-                        && !bool(c, "mIsIncompatibleCharging") // as Iconify; field absent on this build
+                ? bool(c, "mPluggedIn") && bool(c, "mCharging") // as SystemUI: plugged in isn't always charging
                 : bool(v, "mCharging");
         boolean powerSave = c != null && bool(c, "mPowerSave");
         d.setState(level, charging, powerSave);

@@ -29,7 +29,7 @@ final class PillBattery extends Drawable {
     private static final int CRITICAL_LEVEL = 20;
     private static final int GREEN = 0xFF0DCD3F, YELLOW = 0xFFFFCC0A, RED = 0xFFFF3B30;
 
-    private final float unit; // intrinsic px per drawing unit
+    private float unit; // intrinsic px per drawing unit
     private final Path body = new Path(), tip = new Path(), bolt = new Path(), digits = new Path();
     private final Rect textBounds = new Rect();
 
@@ -84,8 +84,15 @@ final class PillBattery extends Drawable {
         invalidateSelf(); // ImageView also picks up a changed intrinsic width here
     }
 
+    /** @param px see the constructor */
+    void setChargingWidth(float px) {
+        if (px / WIDTH_CHARGING == unit) return;
+        unit = px / WIDTH_CHARGING;
+        invalidateSelf();
+    }
+
     void setColor(int singleTone) {
-        int c = singleTone | 0xFF000000;
+        int c = singleTone | 0xFF000000; // always opaque, or the digits get hard to read on light backgrounds
         if (c == iconColor) return;
         iconColor = c;
         invalidateSelf();
@@ -108,17 +115,28 @@ final class PillBattery extends Drawable {
         // Empty part: icon color at 55%, so the digits stay readable on it
         fill.setColor((iconColor & 0x00FFFFFF) | 0x8C000000);
         c.drawPath(body, fill);
+        float edge = BODY * level / 100f;
         c.save();
-        c.clipRect(0, 0, BODY * level / 100f, HEIGHT);
+        c.clipRect(0, 0, edge, HEIGHT);
         fill.setColor(levelColor());
         c.drawPath(body, fill);
         c.restore();
 
-        text.setColor(Color.luminance(iconColor) > 0.5f ? Color.BLACK : Color.WHITE);
-        c.save();
-        layoutDigits(c);
-        c.drawPath(digits, text);
-        c.restore();
+        // Green, yellow and red need black digits, also on a light background, where the empty part needs white ones
+        int onEmpty = Color.luminance(iconColor) > 0.5f ? Color.BLACK : Color.WHITE;
+        int onFill = levelColor() == iconColor ? onEmpty : Color.BLACK;
+        if (onFill == onEmpty) {
+            drawDigits(c, onEmpty);
+        } else {
+            c.save();
+            c.clipRect(0, 0, edge, HEIGHT);
+            drawDigits(c, onFill);
+            c.restore();
+            c.save();
+            c.clipOutRect(0, 0, edge, HEIGHT);
+            drawDigits(c, onEmpty);
+            c.restore();
+        }
 
         if (charging) {
             c.drawPath(bolt, boltGap);
@@ -129,6 +147,14 @@ final class PillBattery extends Drawable {
                     : (iconColor & 0x00FFFFFF) | 0x8C000000);
             c.drawPath(tip, fill);
         }
+        c.restore();
+    }
+
+    private void drawDigits(Canvas c, int color) {
+        text.setColor(color);
+        c.save();
+        layoutDigits(c);
+        c.drawPath(digits, text);
         c.restore();
     }
 

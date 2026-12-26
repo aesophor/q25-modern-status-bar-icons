@@ -1,6 +1,6 @@
 #!/bin/sh
 # LEGACY alternative to the Xposed module: fabricated runtime resource overlays + a KernelSU boot script.
-# Icons only (no battery, no 4G label fix). Needs root. See README.md.
+# Icons only (no battery, no 4G label fix). Needs root. See doc/DEVELOPMENT.md.
 # Push the status bar overlay assets to the phone and apply them now.
 # On the phone: /data/adb/q25-custom-signal-bars (assets + device/apply.sh), re-applied every boot by
 # /data/adb/service.d/q25-custom-signal-bars.sh (KernelSU-Next boot script; no module, no overlayfs).
@@ -10,7 +10,7 @@
 set -e
 cd "$(dirname "$0")"
 SIGNAL_DP=${SIGNAL_DP:-21}
-WIFI_DP=${WIFI_DP:-17}   # Wi-Fi icon size in dp (stock 15). Keep render_wifi.py --icon in sync.
+WIFI_DP=${WIFI_DP:-21}   # Wi-Fi icon size in dp (stock 15). Keep render_wifi.py --icon in sync.
 T=/data/local/tmp/q25-custom-signal-bars
 adb shell "rm -rf $T; mkdir -p $T"
 adb push ../empty.png ../labels/net_4g.png ../wifi/. ../bars/. fab/fab.dex device/apply.sh device/service.sh "$T/" >/dev/null

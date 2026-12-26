@@ -7,7 +7,6 @@ import android.view.ViewGroup;
 import android.widget.ImageView;
 
 import java.lang.reflect.Field;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -22,7 +21,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
  * fabricated overlays + KernelSU boot script.
  *
  * 1. Icons (Res): Android 17 style signal bars and Wi-Fi, clock-sized "4G" label; hides the
- *    VoLTE badge, data arrows and corner "4G". Done in ResourcesImpl.loadDrawable.
+ *    VoLTE, VoNR and Wi-Fi calling badges, data arrows and corner "4G". Done in ResourcesImpl.loadDrawable.
  * 2. Sizes: signal icon (SignalDrawable.mIntrinsicSize, set after its constructor) and the Wi-Fi icon
  *    view (StatusBarWifiView.mWifiIcon, sized by a layout dimen, so its LayoutParams are set).
  * 3. MTK StatusBarMobileView shows "4G" in one of two views depending on state (e.g. VPN on/off):
@@ -38,8 +37,9 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
  *    While Wi-Fi is connected with internet, "4G" is hidden (Wi-Fi without internet keeps it: data
  *    still goes over mobile). Wi-Fi state comes from StatusBarSignalPolicy.
  * 5. Works around a SystemUI bug: with a VPN over mobile data, the Internet tile stays blank (fixVpnSubId).
+ * 6. Works around a SystemUI bug: if SystemUI restarts while a VPN is on, the VPN icon can stay missing.
  *
- * All SystemUI view/resource calls here run on its main thread; caches need no locking.
+ * Hooks can run off the main thread (async inflation, Internet dialog), so shared caches are concurrent.
  * Every hook body is wrapped so nothing is ever thrown into SystemUI.
  */
 public class Hook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
@@ -75,6 +75,9 @@ public class Hook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
         Res.modulePath = sp.modulePath;
     }
 
+    /** Hooks per target, for the log line. Kept between the two calls below. */
+    private static final StringBuilder counts = new StringBuilder();
+
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lp) throws Throwable {
         if (!"com.android.systemui".equals(lp.packageName)) return;
@@ -82,7 +85,6 @@ public class Hook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
         // Vector calls this twice in SystemUI's process, once with a class loader that lacks
         // SystemUI's classes. Framework hooks: once. SystemUI class hooks: once, with the loader
         // that has them (whichever call comes first).
-        StringBuilder counts = new StringBuilder();
         if (!globalHooked) {
             globalHooked = true;
             Res.loadConfig();
@@ -135,6 +137,7 @@ public class Hook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
                         Object ctx = p.args.length > 0 ? p.args[0] : null;
                         if (f != null && ctx instanceof android.content.Context)
                             f.setInt(d, Res.px(((android.content.Context) ctx).getResources(), Res.signalDp));
+                        if (d != null) exclamationBar(d);
                     } catch (Throwable t) {
                         logOnce("signal size: " + t);
                     }
@@ -161,8 +164,8 @@ public class Hook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
             count(counts, "wifi.applyWifiState", XposedBridge.hookAllMethods(wifi, "applyWifiState", sizeWifi));
         }
 
-        // 2c. VPN, mute and vibrate icons: StatusBarIconView makes a resized copy of the drawable and
-        // scales every icon to a fixed height. Put our 1:1 drawable back after it sets an icon.
+        // 2c. Icons in status bar slots (VPN, mute, alarm, ...): StatusBarIconView scales every icon to a fixed
+        // height, and loads the stock drawable for icons in Res.BAR. Put our 1:1 drawable there after it sets one.
         Class<?> iconView = cls("com.android.systemui.statusbar.StatusBarIconView", lp.classLoader);
         if (iconView != null) {
             XC_MethodHook unscale = new XC_MethodHook() {
@@ -177,6 +180,9 @@ public class Hook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
             };
             count(counts, "StatusBarIconView.set", XposedBridge.hookAllMethods(iconView, "set", unscale));
             count(counts, "StatusBarIconView.onConfigurationChanged", XposedBridge.hookAllMethods(iconView, "onConfigurationChanged", unscale));
+            // Runs on the first layout after attaching, and loads the icon again without set()
+            count(counts, "StatusBarIconView.onRtlPropertiesChanged", XposedBridge.hookAllMethods(iconView, "onRtlPropertiesChanged", unscale));
+            count(counts, "StatusBarIconView.updateDrawable", XposedBridge.hookAllMethods(iconView, "updateDrawable", unscale)); // demo mode calls it directly
         }
 
         // Battery
@@ -252,6 +258,23 @@ public class Hook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
                         fixVpnSubId(p.thisObject);
                     } catch (Throwable t) {
                         logOnce("vpn sub id: " + t);
+                    }
+                }
+            }));
+        }
+
+        // 6. Missing VPN icon after a SystemUI restart. SecurityControllerImpl can find the VPN before
+        // the status bar has registered, and doesn't tell a new listener the current state. Do that here.
+        Class<?> security = cls("com.android.systemui.statusbar.policy.SecurityControllerImpl", lp.classLoader);
+        if (security != null && policy != null) {
+            count(counts, "SecurityControllerImpl.addCallback", XposedBridge.hookAllMethods(security, "addCallback", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam p) {
+                    try {
+                        if (p.args.length == 1 && policy.isInstance(p.args[0]))
+                            policy.getMethod("onStateChanged").invoke(p.args[0]); // posts to the main thread
+                    } catch (Throwable t) {
+                        logOnce("vpn icon: " + t);
                     }
                 }
             }));
@@ -359,10 +382,29 @@ public class Hook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
         }
     }
 
+    /**
+     * Mobile data off, no service or no internet: SystemUI cuts a corner out of the bars and draws a "!" there,
+     * which leaves pieces of our last bar. Replace the whole last bar with a "!" of the same height.
+     * Fractions of the icon, from render.py: 27 px, last bar at x 22-25, y 5.5-21.5.
+     */
+    private static void exclamationBar(Object d) throws IllegalAccessException {
+        Field w = field(d.getClass(), "mCutoutWidthFraction"), h = field(d.getClass(), "mCutoutHeightFraction");
+        Object path = get(d, "mAttributionPath"); // scaled to the icon size by SystemUI, in 1/24 of the icon
+        if (w == null || h == null || !(path instanceof android.graphics.Path)) return;
+        float k = 24f / 27;
+        w.setFloat(d, 6.5f * k);
+        h.setFloat(d, 24f);
+        android.graphics.Path p = (android.graphics.Path) path;
+        p.reset();
+        p.addRoundRect(22 * k, 5.5f * k, 25 * k, 16.5f * k, 1.5f * k, 1.5f * k, android.graphics.Path.Direction.CW);
+        p.addCircle(23.5f * k, 20 * k, 1.5f * k, android.graphics.Path.Direction.CW);
+    }
+
     private static void sizeWifi(Object v) {
         // The arrows are blank, but their padding still widens the gap while data moves (the icons to the
-        // left jump). The signal spacer separated Wi-Fi from the mobile icon that used to follow it.
-        for (String name : new String[] {"mInoutContainer", "mSignalSpacer"}) {
+        // left jump). The signal spacer separated Wi-Fi from the mobile icon that used to follow it,
+        // the airplane spacer is one more gap on top of the ones in our PNGs.
+        for (String name : new String[] {"mInoutContainer", "mSignalSpacer", "mAirplaneSpacer"}) {
             View gap = (View) get(v, name);
             if (gap != null && gap.getVisibility() != View.GONE) gap.setVisibility(View.GONE);
         }
@@ -384,8 +426,8 @@ public class Hook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
         if (!(icon instanceof android.graphics.drawable.Icon)) return;
         android.graphics.drawable.Icon ic = (android.graphics.drawable.Icon) icon;
         if (ic.getType() != android.graphics.drawable.Icon.TYPE_RESOURCE
-                || !"com.android.systemui".equals(ic.getResPackage())) return;
-        String asset = Res.lookup(v.getResources(), ic.getResId());
+                || !"com.android.systemui".equals(ic.getResPackage()) && (ic.getResId() >>> 24) != 0x01) return;
+        String asset = Res.lookupBar(v.getResources(), ic.getResId());
         if (asset == null || asset.isEmpty()) return;
         if (!(v.getDrawable() instanceof Res.Icon)) {
             Drawable d = Res.drawable(v.getResources(), asset);

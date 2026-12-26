@@ -5,7 +5,7 @@ B=/data/adb/q25-custom-signal-bars
 R=/data/resource-cache/q25-custom-signal-bars
 SIGNAL_DP=$(cat $B/signal_dp 2>/dev/null)
 WIFI_DP=$(cat $B/wifi_dp 2>/dev/null)
-case "$WIFI_DP" in ''|*[!0-9]*) WIFI_DP=17;; esac
+case "$WIFI_DP" in ''|*[!0-9]*) WIFI_DP=21;; esac
 case "$SIGNAL_DP" in ''|*[!0-9]*) SIGNAL_DP=21;; esac
 say() { echo "q25-custom-signal-bars: $*"; /system/bin/log -t q25-custom-signal-bars "$*" 2>/dev/null; }
 

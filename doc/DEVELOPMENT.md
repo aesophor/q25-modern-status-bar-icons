@@ -1,6 +1,6 @@
 # Development
 
-How to build, change, test and release the module, and how it works inside SystemUI. State of this document: version 1.1.2, tested on BenOS (Android 14, 720x720, 208 dpi).
+How to build, change, test and release the module, and how it works inside SystemUI. State of this document: version 1.1.3, tested on BenOS (Android 14, 720x720, 208 dpi).
 
 **Quick start** (phone connected with USB debugging):
 
@@ -17,7 +17,8 @@ adb logcat -d | grep Q25SignalBars          # check that every hook was found
 | Path | What |
 |---|---|
 | `xposed/` | The module: `src/` (Java), `stubs/` (Xposed API stubs for compiling), `build.sh`, manifest |
-| `bars/`, `wifi/`, `status/`, `labels/`, `empty.png` | Icon PNGs, bundled into the APK at build time |
+| `bars/`, `wifi/`, `status/`, `labels/` | Icon PNGs, bundled into the APK at build time |
+| `empty.png` | Blank icon for `legacy-overlays/` |
 | `render.py`, `render_wifi.py`, `render_labels.py`, `render_status.py` | Scripts that render those PNGs |
 | `make_digits_font.py` | Makes the small digits-only font for the battery |
 | `install.sh` | Builds, installs over adb, restarts SystemUI |
@@ -38,7 +39,7 @@ There is no Gradle.
 ./xposed/build.sh            # output: xposed/build/q25-modern-status-bar-icons.apk
 ```
 
-The script finds the SDK through `ANDROID_HOME` or the usual install locations, and uses the JDK in `JAVA_HOME` or on PATH. Settings can also go in a `local.env` file in the repository root (not committed):
+The script finds the SDK through `ANDROID_HOME` or the usual install locations, and uses the JDK in `JAVA_HOME` or on PATH. Settings can also go in a `local.env` file in the repository root (not committed). A variable set on the command line goes before the one in `local.env`:
 
 ```sh
 ANDROID_HOME=/path/to/android/sdk
@@ -99,14 +100,14 @@ The icons are PNGs rendered by the Python scripts at exact on-screen pixel size,
 |---|---|---|
 | Signal bars | `python3 render.py bars --icon 21` | Also `--right`, `--bar`, `--gap`, `--height` (screen px), `--first`, `--dim` |
 | Wi-Fi | `python3 render_wifi.py wifi --icon 21` | Also `--height`, `--right` (screen px), `--dim` |
-| VPN, mute, vibrate, Do Not Disturb, hotspot, Bluetooth, airplane | `python3 render_status.py status` | Also `--scale`, `--height` (PNG height, px) |
+| Every other icon (VPN, mute, Bluetooth, earphones, alarm, cast, airplane, ...) | `python3 render_status.py status` | Also `--height` (PNG height, px) |
 | Network labels (3G, 4G, 5G, ...) | `python3 render_labels.py labels` | Also `--cap-px`, `--weight`, `--right`. Needs the full Google Sans Flex font as `fonts/GoogleSansFlex.ttf` |
 
 All sizes marked px are real screen pixels. `render.py` and `render_wifi.py` take `--density` (default 208, check with `adb shell wm density`).
 
 Then run `./install.sh`. If you changed `--icon`, pass the same size to the build: `SIGNAL_DP=21 WIFI_DP=21 ./install.sh`.
 
-The battery isn't a PNG: it is drawn in `PillBattery.java` (shape, colors, bolt). Its size is `BATTERY_W` × `BATTERY_H` (default 31 × 25 dp; the width is for the charging state, without the bolt it is narrower).
+The battery isn't a PNG: it is drawn in `PillBattery.java` (shape, colors, bolt). `BATTERY_W` (default 31 dp) sets its size: the width while charging; without the bolt it is narrower, and the height follows. `BATTERY_H` (default 25 dp) is only the height of the view around it.
 
 ### Gaps between icons
 
@@ -114,7 +115,7 @@ A gap is the blank space inside the PNGs plus SystemUI's own padding. Current ga
 
 | Between | Gap | Change it with |
 |---|---|---|
-| VPN, Bluetooth, mute, vibrate, Do Not Disturb, hotspot and the next icon or the bars | 8 px | canvas in `render_status.py`: `Icon(27,5)` = 27 px wide, 5 px blank on the left. Keep 5 px left and 3 px right |
+| Any `status/` icon except airplane and the next icon or the bars | 8 px | canvas in `render_status.py`: `Icon(27,5)` = 27 px wide, 5 px blank on the left. Keep 5 px left and 3 px right |
 | Airplane and battery | 9 px | same, with 4 px on the right |
 | Bars and Wi-Fi | 8 px | `render.py --right`, or a wider `render_wifi.py --icon` (plus `WIFI_DP`) |
 | Bars and network label | about 5 px | `LABEL_GAP_DP` in `Hook.java` |
@@ -123,9 +124,11 @@ A gap is the blank space inside the PNGs plus SystemUI's own padding. Current ga
 
 ### Replace another icon
 
+This is for system icons on the right. Notification icons on the left belong to apps; the only one replaced is Android's own USB icon (`stat_sys_adb`). SystemUI scales those, so it is a double-size PNG with a name ending in `_2x`.
+
 1. Find its resource name: `adb shell dumpsys activity service com.android.systemui/.SystemUIService StatusBarIconControllerImpl` lists every slot with its icon id. Look the id up in SystemUI's `res/values/public.xml` (see [After a system update](#after-a-system-update) for how to unpack it).
 2. Put a white PNG with a transparent background in `status/`, at its exact on-screen pixel size, with 5 px blank on the left and 3 px on the right. SystemUI tints it.
-3. Add a line to `TABLE` in `Res.java`: `TABLE.put("com.android.systemui:drawable/<name>", "icons/<file>.png");`. Use `EMPTY` instead of a file to hide an icon.
+3. Add a line to `TABLE` in `Res.java`: `TABLE.put("com.android.systemui:drawable/<name>", "icons/<file>.png");`. Use `EMPTY` instead of a file to hide an icon. If SystemUI also uses the drawable outside the status bar (check with a decompiler), add it to `BAR` instead: that table only applies to `StatusBarIconView`.
 
 ## Test
 
@@ -172,11 +175,13 @@ Take a screenshot with `adb exec-out screencap -p > shot.png` and zoom in: edges
 ## How it works
 
 - **Icons:** hooks `ResourcesImpl.loadDrawable`. When SystemUI loads a known icon by name (e.g. `ic_signal_cellular_3_4_bar`, `ic_wifi_signal_2`), the module returns the PNG bundled in the APK, or an empty drawable for hidden icons. Other apps' resources are never touched.
-- **Sizes:** sets `SignalDrawable.mIntrinsicSize` after its constructor, the size of the Wi-Fi `ImageView` in `StatusBarWifiView`. For the icons from `status/`, SystemUI makes a resized copy and scales it again, so after `StatusBarIconView.set` the module puts its own drawable back and sets `mIconScale` to 1.
+- **Sizes:** sets `SignalDrawable.mIntrinsicSize` after its constructor, the size of the Wi-Fi `ImageView` in `StatusBarWifiView`. For the icons from `status/`, SystemUI scales every icon to a fixed height, so after each time it loads one (`set`, `onConfigurationChanged`, `onRtlPropertiesChanged`, `updateDrawable` in `StatusBarIconView`) the module puts its own drawable there and sets `mIconScale` to 1.
+- **No mobile data:** with data off, no service or no internet, SystemUI cuts a "!" into the bars. The module changes that shape, so the "!" replaces the last bar (`exclamationBar` in `Hook.java`; adjust it if you change the sizes in `render.py`).
 - **Network label:** after each `StatusBarMobileView` update, hides the corner type icon and the activity arrows. If MTK isn't showing its own label, the module shows the matching one there. The label is moved to the right of the bars when the view is inflated.
 - **Arrangement:** moves the `wifi` slot after `mobile` in `StatusBarIconList`'s constructor. `StatusBarSignalPolicy.updateWifiIconWithState` tells the module when Wi-Fi is connected; "4G" is hidden then, unless the Wi-Fi has no internet (icon name contains `no_internet`). The blank Wi-Fi arrows and the spacer after Wi-Fi are removed in `sizeWifi`, because their padding moved the other icons.
-- **Icon order:** otherwise SystemUI's own, the same as Android 17: VPN, Bluetooth, mute, Do Not Disturb, hotspot, bars, network label, Wi-Fi, airplane, battery.
+- **Icon order:** otherwise SystemUI's own, the same as Android 17: earphones, VPN, Bluetooth, mute, Do Not Disturb, hotspot, bars, network label, Wi-Fi, airplane, battery.
 - **Internet tile:** with a VPN over mobile data, fills in the SIM that SystemUI misses, or the tile stays blank (`fixVpnSubId`, see [Pitfalls](#pitfalls)).
+- **VPN icon after a SystemUI restart:** SystemUI can find the VPN before the status bar listens for it, and then never shows the icon. The module calls `StatusBarSignalPolicy.onStateChanged` right after it registers in `SecurityControllerImpl.addCallback`.
 - **Battery:** puts its own drawable (`PillBattery`) into each `BatteryMeterView`, updates it from `BatteryControllerImpl`, follows the status bar's light/dark colors, and turns the separate percentage off.
 
 Every hook catches its own errors. If a system update renames something, that part stays stock and a line is logged.
@@ -185,7 +190,7 @@ Every hook catches its own errors. If a system update renames something, that pa
 
 | File | What |
 |---|---|
-| `Hook.java` | Entry point; sizes, order, network label, Wi-Fi state, `status/` icon scaling, Internet tile fix |
+| `Hook.java` | Entry point; sizes, order, network label, Wi-Fi state, `status/` icon scaling, Internet tile and VPN icon fixes |
 | `Res.java` | Table of replaced icons, PNG loading, sizes from `config.properties` |
 | `Battery.java` | Battery hooks: state, colors, view size, font |
 | `PillBattery.java` | Draws the battery |
@@ -198,7 +203,9 @@ Every hook catches its own errors. If a system update renames something, that pa
 - **Two views show the network type:** `mNetworkType` (MediaTek's label, the one we use) and `mMobileType` (corner icon, hidden).
 - **Hooks can run on background threads:** shared maps must be concurrent.
 - **Half pixels blur.** The battery `ImageView` uses `CENTER_INSIDE` because the default can place it on half a pixel. Draw PNGs at their final size; don't let Android scale them.
-- **After a SystemUI restart the VPN key can be missing** until the next network change. The module doesn't cause this: SystemUI has no VPN icon set at that moment. Turn Wi-Fi off and on.
+- **With two SIMs, the signal bars in the open shade look a bit soft:** SystemUI shrinks them there to 20 px, and the PNGs are made for the status bar.
+- **The PNGs are made for 208 dpi** (display size "Default"). At another display size the icons keep their pixel size; at a smaller one the USB icon is the stock one.
+- **Right-to-left languages** aren't supported: the PNGs aren't mirrored, so the gaps between icons get uneven.
 - **Blank Internet tile with a VPN on mobile data** is a MediaTek SystemUI bug: a VPN network doesn't say which SIM it uses, so `NetworkControllerImpl.mCellularSubId` stays -1 and the tile gets no update. `Hook.fixVpnSubId` fills in the active data SIM before `pushConnectivityToSignals`.
 - **The lock screen's status bar is taller** than the home screen's, so icons sit lower there. That's normal.
 - **Don't launch apps with `adb shell monkey`:** it turns auto-rotate on. Use `am start`.
