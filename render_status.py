@@ -1,4 +1,4 @@
-# Render the Android 17 style VPN key, silent bell and vibrate icon (white; SystemUI tints them).
+# Render the Android 17 style VPN key, silent bell, vibrate, Do Not Disturb and hotspot icon (white; SystemUI tints them).
 # Output PNG = on-screen pixels at 208 dpi, drawn 1:1 (Hook.java keeps StatusBarIconView's scale at 1).
 # Usage: python3 -I render_status.py <outdir> [--scale 1] [--height 21]
 import argparse, math
@@ -47,3 +47,14 @@ u=1/K
 v.rect(3.5*u,-7*u,12.5*u,7*u,1.2*u,(True,)*4)
 for x in (1,15): v.line([(x*u,-2.6*u),(x*u,2.6*u)],2*u)
 v.save('vibrate')
+# Do Not Disturb: solid disc with a rounded minus cut out (px, on the pixel grid; as tall as the bars)
+n=Icon(22,3,0.5)
+n.d.ellipse([n.X(0),n.Y(-8*u),n.X(16*u)-1,n.Y(8*u)-1],fill=255)  # -1: PIL includes the end pixel
+n.d.rounded_rectangle([n.X(4*u),n.Y(-u),n.X(12*u)-1,n.Y(u)-1],radius=u*K*SS,fill=0)
+n.save('dnd')
+# Hotspot: dot and two round-ended arcs, open at the bottom (px)
+h=Icon(25,3,2)
+for r,e in ((8.5,130),(4.75,127)):  # radius, arc end in degrees from straight up
+    h.line([((9.5+r*math.sin(math.radians(t)))*u,-r*math.cos(math.radians(t))*u) for t in range(-e,e+1)],1.9*u)
+h.disc(9.5*u,0,1.9*u)
+h.save('hotspot')

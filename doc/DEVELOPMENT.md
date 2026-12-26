@@ -1,6 +1,6 @@
 # Development
 
-How to build, change, test and release the module, and how it works inside SystemUI. State of this document: version 1.1.0, tested on BenOS (Android 14, 720x720, 208 dpi).
+How to build, change, test and release the module, and how it works inside SystemUI. State of this document: version 1.1.1, tested on BenOS (Android 14, 720x720, 208 dpi).
 
 **Quick start** (phone connected with USB debugging):
 
@@ -99,7 +99,7 @@ The icons are PNGs rendered by the Python scripts at exact on-screen pixel size,
 |---|---|---|
 | Signal bars | `python3 render.py bars --icon 21` | Also `--right`, `--bar`, `--gap`, `--height` (screen px), `--first`, `--dim` |
 | Wi-Fi | `python3 render_wifi.py wifi --icon 21` | Also `--height`, `--right` (screen px), `--dim` |
-| VPN, mute, vibrate | `python3 render_status.py status` | Also `--scale`, `--height` (PNG height, px) |
+| VPN, mute, vibrate, Do Not Disturb, hotspot | `python3 render_status.py status` | Also `--scale`, `--height` (PNG height, px) |
 | Network labels (3G, 4G, 5G, ...) | `python3 render_labels.py labels` | Also `--cap-px`, `--weight`, `--right`. Needs the full Google Sans Flex font as `fonts/GoogleSansFlex.ttf` |
 
 All sizes marked px are real screen pixels. `render.py` and `render_wifi.py` take `--density` (default 208, check with `adb shell wm density`).
@@ -115,7 +115,7 @@ A gap is the blank space inside the PNGs plus SystemUI's own padding. Current ga
 | Between | Gap | Change it with |
 |---|---|---|
 | VPN and mute | 8 px | canvas width in `render_status.py`: `Icon(27,3)` = 27 px wide, 3 px blank on the left |
-| Mute or vibrate and bars | 8 px | canvas width in `render_status.py`: `Icon(22,3)` |
+| Mute, vibrate or Do Not Disturb and bars | 8 px | canvas width in `render_status.py`: `Icon(22,3)` (hotspot: `Icon(25,3)`) |
 | Bars and Wi-Fi | 8 px | `render.py --right`, or a wider `render_wifi.py --icon` (plus `WIFI_DP`) |
 | Bars and network label | about 5 px | `LABEL_GAP_DP` in `Hook.java` |
 | Network label and battery | about 7 px | `render_labels.py --right` |
@@ -137,12 +137,12 @@ adb shell 'dumpsys battery unplug; dumpsys battery set status 3'          # not 
 adb shell dumpsys battery reset
 ```
 
-Show the vibrate icon without changing the ringer (SystemUI demo mode):
+Show the vibrate, Do Not Disturb and hotspot icons without turning them on (SystemUI demo mode):
 
 ```sh
 adb shell settings put global sysui_demo_allowed 1
 adb shell am broadcast -a com.android.systemui.demo -e command enter
-adb shell am broadcast -a com.android.systemui.demo -e command status -e volume vibrate
+adb shell am broadcast -a com.android.systemui.demo -e command status -e volume vibrate -e zen dnd -e hotspot show
 adb shell am broadcast -a com.android.systemui.demo -e command exit
 adb shell settings put global sysui_demo_allowed 0
 ```
@@ -170,7 +170,7 @@ Take a screenshot with `adb exec-out screencap -p > shot.png` and zoom in: edges
 ## How it works
 
 - **Icons:** hooks `ResourcesImpl.loadDrawable`. When SystemUI loads a known icon by name (e.g. `ic_signal_cellular_3_4_bar`, `ic_wifi_signal_2`), the module returns the PNG bundled in the APK, or an empty drawable for hidden icons. Other apps' resources are never touched.
-- **Sizes:** sets `SignalDrawable.mIntrinsicSize` after its constructor, the size of the Wi-Fi `ImageView` in `StatusBarWifiView`. For the VPN, mute and vibrate icons, SystemUI makes a resized copy and scales it again, so after `StatusBarIconView.set` the module puts its own drawable back and sets `mIconScale` to 1.
+- **Sizes:** sets `SignalDrawable.mIntrinsicSize` after its constructor, the size of the Wi-Fi `ImageView` in `StatusBarWifiView`. For the icons from `status/`, SystemUI makes a resized copy and scales it again, so after `StatusBarIconView.set` the module puts its own drawable back and sets `mIconScale` to 1.
 - **Network label:** after each `StatusBarMobileView` update, hides the corner type icon and the activity arrows. If MTK isn't showing its own label, the module shows the matching one there. The label is moved to the right of the bars when the view is inflated.
 - **Arrangement:** moves the `wifi` slot after `mobile` in `StatusBarIconList`'s constructor. `StatusBarSignalPolicy.updateWifiIconWithState` tells the module when Wi-Fi is connected; "4G" is hidden then, unless the Wi-Fi has no internet (icon name contains `no_internet`). The blank Wi-Fi arrows and the spacer after Wi-Fi are removed in `sizeWifi`, because their padding moved the other icons.
 - **Battery:** puts its own drawable (`PillBattery`) into each `BatteryMeterView`, updates it from `BatteryControllerImpl`, follows the status bar's light/dark colors, and turns the separate percentage off.
@@ -181,7 +181,7 @@ Every hook catches its own errors. If a system update renames something, that pa
 
 | File | What |
 |---|---|
-| `Hook.java` | Entry point; sizes, order, network label, Wi-Fi state, VPN/mute/vibrate scaling |
+| `Hook.java` | Entry point; sizes, order, network label, Wi-Fi state, `status/` icon scaling |
 | `Res.java` | Table of replaced icons, PNG loading, sizes from `config.properties` |
 | `Battery.java` | Battery hooks: state, colors, view size, font |
 | `PillBattery.java` | Draws the battery |

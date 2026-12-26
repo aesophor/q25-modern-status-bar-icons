@@ -55,6 +55,8 @@ final class Res {
         TABLE.put("com.android.systemui:drawable/stat_sys_vpn_ic", "icons/vpn.png");
         TABLE.put("com.android.systemui:drawable/stat_sys_ringer_silent", "icons/mute.png");
         TABLE.put("com.android.systemui:drawable/stat_sys_ringer_vibrate", "icons/vibrate.png");
+        TABLE.put("com.android.systemui:drawable/stat_sys_dnd", "icons/dnd.png");
+        TABLE.put("com.android.systemui:drawable/stat_sys_hotspot", "icons/hotspot.png");
         // Hidden: corner "4G" (AOSP mobile_type), VoLTE badge, data activity arrows.
         TABLE.put("com.android.systemui:drawable/stat_sys_data_fully_connected_4g", EMPTY);
         TABLE.put("com.android.systemui:drawable/stat_sys_volte", EMPTY);
