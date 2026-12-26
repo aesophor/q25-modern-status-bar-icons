@@ -99,7 +99,7 @@ The icons are PNGs rendered by the Python scripts at exact on-screen pixel size,
 |---|---|---|
 | Signal bars | `python3 render.py bars --icon 21` | Also `--right`, `--bar`, `--gap`, `--height` (screen px), `--first`, `--dim` |
 | Wi-Fi | `python3 render_wifi.py wifi --icon 21` | Also `--height`, `--right` (screen px), `--dim` |
-| VPN, mute, vibrate, Do Not Disturb, hotspot | `python3 render_status.py status` | Also `--scale`, `--height` (PNG height, px) |
+| VPN, mute, vibrate, Do Not Disturb, hotspot, Bluetooth | `python3 render_status.py status` | Also `--scale`, `--height` (PNG height, px) |
 | Network labels (3G, 4G, 5G, ...) | `python3 render_labels.py labels` | Also `--cap-px`, `--weight`, `--right`. Needs the full Google Sans Flex font as `fonts/GoogleSansFlex.ttf` |
 
 All sizes marked px are real screen pixels. `render.py` and `render_wifi.py` take `--density` (default 208, check with `adb shell wm density`).
@@ -115,7 +115,7 @@ A gap is the blank space inside the PNGs plus SystemUI's own padding. Current ga
 | Between | Gap | Change it with |
 |---|---|---|
 | VPN and mute | 8 px | canvas width in `render_status.py`: `Icon(27,3)` = 27 px wide, 3 px blank on the left |
-| Mute, vibrate or Do Not Disturb and bars | 8 px | canvas width in `render_status.py`: `Icon(22,3)` (hotspot: `Icon(25,3)`) |
+| Mute, vibrate or Do Not Disturb and bars | 8 px | canvas width in `render_status.py`: `Icon(22,3)` (hotspot: `Icon(25,3)`, Bluetooth: `Icon(20,3)`) |
 | Bars and Wi-Fi | 8 px | `render.py --right`, or a wider `render_wifi.py --icon` (plus `WIFI_DP`) |
 | Bars and network label | about 5 px | `LABEL_GAP_DP` in `Hook.java` |
 | Network label and battery | about 7 px | `render_labels.py --right` |
@@ -137,12 +137,12 @@ adb shell 'dumpsys battery unplug; dumpsys battery set status 3'          # not 
 adb shell dumpsys battery reset
 ```
 
-Show the vibrate, Do Not Disturb and hotspot icons without turning them on (SystemUI demo mode):
+Show the vibrate, Do Not Disturb, hotspot and Bluetooth icons without turning them on (SystemUI demo mode):
 
 ```sh
 adb shell settings put global sysui_demo_allowed 1
 adb shell am broadcast -a com.android.systemui.demo -e command enter
-adb shell am broadcast -a com.android.systemui.demo -e command status -e volume vibrate -e zen dnd -e hotspot show
+adb shell am broadcast -a com.android.systemui.demo -e command status -e volume vibrate -e zen dnd -e hotspot show -e bluetooth connected
 adb shell am broadcast -a com.android.systemui.demo -e command exit
 adb shell settings put global sysui_demo_allowed 0
 ```

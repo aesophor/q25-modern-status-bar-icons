@@ -7,7 +7,7 @@ An Android 17-style status bar for the **Zinwa Q25**. It's an Xposed module: no 
 *Left: stock. Right: with this module.*
 
 - **Clean order:** signal, 3G/4G/5G, Wi-Fi, battery. The network label hides while Wi-Fi is working.
-- **New icons:** signal, Wi-Fi, battery, VPN, hotspot, Do Not Disturb, mute and vibrate.
+- **New icons:** signal, Wi-Fi, battery, VPN, Bluetooth, hotspot, Do Not Disturb, mute and vibrate.
 - **Battery:** the level is inside. Green while charging, yellow in battery saver, red when low.
 - **Less clutter:** no VoLTE badge, no data arrows.
 

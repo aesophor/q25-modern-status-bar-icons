@@ -1,4 +1,4 @@
-# Render the Android 17 style VPN key, silent bell, vibrate, Do Not Disturb and hotspot icon (white; SystemUI tints them).
+# Render the Android 17 style VPN key, silent bell, vibrate, Do Not Disturb, hotspot and Bluetooth icon (white; SystemUI tints them).
 # Output PNG = on-screen pixels at 208 dpi, drawn 1:1 (Hook.java keeps StatusBarIconView's scale at 1).
 # Usage: python3 -I render_status.py <outdir> [--scale 1] [--height 21]
 import argparse, math
@@ -58,3 +58,8 @@ for r,e in ((8.5,130),(4.75,127)):  # radius, arc end in degrees from straight u
     h.line([((9.5+r*math.sin(math.radians(t)))*u,-r*math.cos(math.radians(t))*u) for t in range(-e,e+1)],1.9*u)
 h.disc(9.5*u,0,1.9*u)
 h.save('hotspot')
+# Bluetooth connected: rounded rune with a dot on each side (px; the spine is on the pixel grid)
+t=Icon(20,3,0.5)
+t.line([(x*u,y*u) for x,y in ((2.4,-3),(10.4,3.7),(6,7.05),(6,-7.05),(10.4,-3.7),(2.4,3))],1.9*u)
+for x in (1.2,12.6): t.disc(x*u,0,1.2*u)
+t.save('bluetooth')
