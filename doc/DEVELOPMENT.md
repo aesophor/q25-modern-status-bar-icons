@@ -195,6 +195,7 @@ Every hook catches its own errors. If a system update renames something, that pa
 - **Hooks can run on background threads:** shared maps must be concurrent.
 - **Half pixels blur.** The battery `ImageView` uses `CENTER_INSIDE` because the default can place it on half a pixel. Draw PNGs at their final size; don't let Android scale them.
 - **After a SystemUI restart the VPN key can be missing** until the next network change. The module doesn't cause this: SystemUI has no VPN icon set at that moment. Turn Wi-Fi off and on.
+- **Blank Internet tile with a VPN on mobile data** is a MediaTek SystemUI bug: a VPN network doesn't say which SIM it uses, so `NetworkControllerImpl.mCellularSubId` stays -1 and the tile gets no update. `Hook.fixVpnSubId` fills in the active data SIM before `pushConnectivityToSignals`.
 - **The lock screen's status bar is taller** than the home screen's, so icons sit lower there. That's normal.
 - **Don't launch apps with `adb shell monkey`:** it turns auto-rotate on. Use `am start`.
 - **Don't change the package id** `com.q25.signalbars`: users would have to enable the module again.

@@ -37,6 +37,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
  *    when the view is inflated, and the "wifi" slot is moved after "mobile" in StatusBarIconList.
  *    While Wi-Fi is connected with internet, "4G" is hidden (Wi-Fi without internet keeps it: data
  *    still goes over mobile). Wi-Fi state comes from StatusBarSignalPolicy.
+ * 5. Works around a SystemUI bug: with a VPN over mobile data, the Internet tile stays blank (fixVpnSubId).
  *
  * All SystemUI view/resource calls here run on its main thread; caches need no locking.
  * Every hook body is wrapped so nothing is ever thrown into SystemUI.
@@ -240,6 +241,37 @@ public class Hook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
                 }
             }));
         }
+
+        // 5. Blank Internet tile with a VPN over mobile data
+        Class<?> net = cls("com.android.systemui.statusbar.connectivity.NetworkControllerImpl", lp.classLoader);
+        if (net != null) {
+            count(counts, "pushConnectivityToSignals", XposedBridge.hookAllMethods(net, "pushConnectivityToSignals", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam p) {
+                    try {
+                        fixVpnSubId(p.thisObject);
+                    } catch (Throwable t) {
+                        logOnce("vpn sub id: " + t);
+                    }
+                }
+            }));
+        }
+    }
+
+    /**
+     * SystemUI reads the SIM of the default network from its network specifier. A VPN has none, so
+     * with a VPN over mobile data mCellularSubId stays -1, no SIM counts as the default connection,
+     * and the Internet tile never gets a mobile update (blank tile). Fill in the active data SIM.
+     */
+    private static void fixVpnSubId(Object controller) throws IllegalAccessException {
+        Field sub = field(controller.getClass(), "mCellularSubId");
+        Object transports = get(controller, "mConnectedTransports");
+        if (sub == null || !(transports instanceof java.util.BitSet) || sub.getInt(controller) != -1) return;
+        java.util.BitSet t = (java.util.BitSet) transports;
+        if (!t.get(0) || t.get(1)) return; // 0 = cellular, 1 = Wi-Fi
+        int id = android.telephony.SubscriptionManager.getActiveDataSubscriptionId();
+        if (id < 0) id = android.telephony.SubscriptionManager.getDefaultDataSubscriptionId();
+        if (id >= 0) sub.setInt(controller, id);
     }
 
     /** Same slots, with "wifi" moved to just after "mobile". */
